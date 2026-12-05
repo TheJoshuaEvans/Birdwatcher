@@ -16,7 +16,15 @@ from pathlib import Path
 
 from birdwatcher.checks import ALL_CHECKS
 from birdwatcher.checks.spelling_triage import VERDICT_FILE
-from birdwatcher.core.ai import PROVIDERS, AiError, chat, connect, find_key
+from birdwatcher.core.ai import (
+    PROVIDERS,
+    AiError,
+    chat,
+    connect,
+    find_key,
+    list_models,
+    listing,
+)
 from birdwatcher.core.config import (
     DEFAULT_EDITOR,
     THEME_AUTO,
@@ -31,6 +39,7 @@ from birdwatcher.core.fix_log import FIX_LOG_FILE
 from birdwatcher.core.ignores import IGNORE_FILE
 from birdwatcher.core.log import LOG_FILE, delete_log, log_files
 from birdwatcher.core.web import LINK_CACHE_FILE, MAX_AGE, look_up_links
+from birdwatcher.session.ai import FAILED, ChatLine, TestChat, key_status
 from birdwatcher.session.course import ERROR, INFO, CourseSession, Notice
 
 _log = logging.getLogger(__name__)
@@ -140,6 +149,15 @@ class AppState:
             the link cache beside the settings.
         send_chat (Callable[[Connection, list[dict]], Reply]): Sends a
             conversation to a model (core.ai.chat).
+        fetch_models (Callable[[Connection], list[ModelInfo]]): Lists a
+            provider's models (core.ai.list_models).
+        choose_folder (Callable[[Path | None], Path | None] | None): The
+            folder picker: starts at a folder, returns the choice or None when
+            cancelled, raises OSError when it cannot be shown. None means
+            there is none.
+
+    Attributes:
+        chat (TestChat): The setup page's test chat.
     """
 
     def __init__(
@@ -154,8 +172,13 @@ class AppState:
         environ,
         check=None,
         send_chat=chat,
+        fetch_models=list_models,
+        choose_folder=None,
     ):
         self.config_path = Path(config_path)
+        self._choose_folder = choose_folder
+        self._fetch_models = fetch_models
+        self.chat = TestChat(send_chat)
         self.editors = editors
         self.demo = demo
         self.keys = keys
@@ -236,6 +259,29 @@ class AppState:
             if self.session is None or not _same(self.session.course_dir, course_dir):
                 self._open(course_dir)
         return None
+
+    def browse(self, start):
+        """
+        Ask for a course folder with the folder picker.
+
+        Args:
+            start (Path | None): The folder to start in (the one typed, if any).
+
+        Returns:
+            tuple[Path | None, str | None]: The chosen folder (None when
+                cancelled or failed) and, when no picker could be shown, why.
+        """
+        try:
+            if self._choose_folder is None:
+                raise OSError("there is no folder picker here")
+            chosen = self._choose_folder(None if start is None else _clean(start))
+        except OSError as error:
+            _log.warning("folder picker failed: %s", error)
+            return (
+                None,
+                f"Could not open a folder picker ({error}). Type the path instead.",
+            )
+        return chosen, None
 
     def _open(self, course_dir):
         self.session = CourseSession(
@@ -399,6 +445,97 @@ class AppState:
             )
         except AiError as error:
             raise AiError(f"{error} (Setup: the AI MODEL tab)") from error
+
+    def key_status(self, provider_id):
+        """
+        Which API key a provider would use (session.ai.key_status).
+
+        Args:
+            provider_id (str): The provider (core.ai.PROVIDERS).
+
+        Returns:
+            KeyStatus: The key in use, or that none is set or needed.
+        """
+        provider = PROVIDERS[provider_id]
+        return key_status(provider, self.keys.get(provider.id), self.environ)
+
+    def save_key(self, provider_id, key):
+        """
+        Save an API key for a provider (spaces around it dropped).
+
+        Args:
+            provider_id (str): The provider.
+            key (str): The key.
+
+        Returns:
+            str | None: Why it could not be saved, or None.
+        """
+        key = key.strip()
+        if not key:
+            return "Type or paste the key first."
+        try:
+            self.keys.set(provider_id, key)
+        except OSError as error:
+            _log.warning("the %s key could not be saved: %s", provider_id, error)
+            return str(error)
+        _log.info("a %s key was saved (in the system keyring)", provider_id)
+        return None
+
+    def forget_key(self, provider_id):
+        """
+        Forget the API key saved for a provider.
+
+        Args:
+            provider_id (str): The provider.
+        """
+        _log.info("the saved %s key was forgotten", provider_id)
+        self.keys.delete(provider_id)
+
+    def list_models(self, provider_id, url):
+        """
+        The models a provider offers, asked with its key (when it has one).
+
+        Args:
+            provider_id (str): The provider.
+            url (str): The custom provider's address.
+
+        Returns:
+            tuple[list[ModelInfo], str | None]: The models, and why they could
+                not be listed (then the list is empty).
+        """
+        try:
+            connection = listing(provider_id, self._key_for(provider_id), url)
+            return list(self._fetch_models(connection)), None
+        except AiError as error:
+            return [], str(error)
+
+    def test_chat(self, provider_id, model, url, message):
+        """
+        Send a message to a provider and model (as chosen on the setup page,
+        saved or not) in the test chat (`chat`).
+
+        Args:
+            provider_id (str): The provider.
+            model (str): The model.
+            url (str): The custom provider's address.
+            message (str): The message.
+
+        Returns:
+            ChatLine: The answer, or why there is none.
+        """
+        try:
+            connection = connect(provider_id, model, self._key_for(provider_id), url)
+        except AiError as error:
+            line = ChatLine(FAILED, str(error))
+            self.chat.lines.append(line)
+            return line
+        return self.chat.send(connection, message)
+
+    def _key_for(self, provider_id):
+        provider = PROVIDERS.get(provider_id)
+        if provider is None:
+            return None
+        return find_key(provider, self.keys.get(provider.id), self.environ)
 
     # Opening things
 

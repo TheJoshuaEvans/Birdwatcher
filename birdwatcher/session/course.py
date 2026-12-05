@@ -240,6 +240,7 @@ class CourseSession:
         self._now = now
         self._monotonic = monotonic
         self._lock = threading.RLock()
+        self._version = 0
         self._threads = []
         self._notices = []
         # The checks
@@ -301,6 +302,20 @@ class CourseSession:
         with self._lock:
             self._notices.append(Notice(text, level))
 
+    def version(self):
+        """
+        A number that changes whenever the rows, their verdicts or the run's
+        state may have changed, so a page can tell when to show them again.
+
+        Returns:
+            int: The version.
+        """
+        with self._lock:
+            return self._version
+
+    def _changed(self):
+        self._version += 1
+
     def take_notices(self):
         """
         The notices from background work since the last call (each is given
@@ -334,6 +349,7 @@ class CourseSession:
             self._stopped_titles = self._error = None
             if self._run is not None:
                 self._stale = {result.check.id for result in self._run.results}
+            self._changed()
             _log.info(
                 "checking %s%s",
                 self.course_dir,
@@ -379,6 +395,7 @@ class CourseSession:
 
     def _merge(self, result):
         """Put a check's newest result in place of its previous one."""
+        self._changed()
         self._stale.discard(result.check.id)
         if self._run is None:
             self._run = RunResult(self.course_dir, self._now(), (result,))
@@ -392,6 +409,7 @@ class CourseSession:
         self._run = replace(self._run, results=tuple(results))
 
     def _finish(self, run):
+        self._changed()
         self._running = False
         self._progress = None
         count = len(run.findings)
@@ -422,6 +440,7 @@ class CourseSession:
 
     def _failed(self, error):
         _log.error("checking %s failed", self.course_dir, exc_info=error)
+        self._changed()
         self._running = False
         self._progress = self._running_title = None
         self._error = str(error)
@@ -741,6 +760,7 @@ class CourseSession:
             self._save_fixed()
 
     def _save_fixed(self):
+        self._changed()
         save_fixed(self._fix_log_path, self.course_dir, self._fixed)
 
     def ignore(self, finding_id, reason=""):
@@ -787,6 +807,7 @@ class CourseSession:
         return Notice("No longer ignored.")
 
     def _save_ignores(self):
+        self._changed()
         save_ignores(self._ignore_path, self.course_dir, self._ignores)
 
     def add_word(self, finding_id):
@@ -907,6 +928,7 @@ class CourseSession:
             self._asked(findings, result, group_key)
 
     def _asked(self, findings, result, group_key):
+        self._changed()
         seconds = self._monotonic() - self._asking["started"]
         self._asking = None
         for verdict in result.verdicts.values():

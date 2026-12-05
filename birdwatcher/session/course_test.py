@@ -502,6 +502,20 @@ def test_only_open_spelling_errors_are_asked_about(tmp_path):
     assert session.estimate([SCKIT.id]).questions == 1
 
 
+def test_the_version_changes_whenever_the_list_may_have(tmp_path):
+    session = make_session(tmp_path)
+    before = session.version()
+    checked(session)
+    after_check = session.version()
+    assert after_check != before
+    assert session.version() == after_check  # looking changes nothing
+    session.ignore(BROKEN.id)
+    after_ignore = session.version()
+    assert after_ignore != after_check
+    session.unignore(BROKEN.id)
+    assert session.version() != after_ignore
+
+
 def test_a_notice_is_a_sentence_with_a_level():
     assert Notice("Done.").level != ERROR
 

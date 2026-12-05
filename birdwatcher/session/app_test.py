@@ -7,12 +7,12 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
 
-from birdwatcher.core.ai import AiError, memory_key_store
+from birdwatcher.core.ai import AiError, ModelInfo, Reply, memory_key_store
 from birdwatcher.core.config import Config, load_config, save_config
 from birdwatcher.core.demo import DemoError
 from birdwatcher.core.findings import Finding, Severity
@@ -79,9 +79,12 @@ class Desktop:
     keys: dict = field(default_factory=dict)
 
 
-def make_state(tmp_path, checks=None, demo=None, environ=None, chat=None):
+def make_state(
+    tmp_path, checks=None, demo=None, environ=None, chat=None, picker=None, models=None
+):
     """An AppState with its settings in tmp_path/settings (none saved yet),
-    a fake desktop and a fake demo, and its desktop fakes."""
+    a fake desktop and a fake demo, and its desktop fakes. The folder picker,
+    the chat and the model list fail the test unless fakes are given."""
     desktop = Desktop(
         {
             "vscode": FakeEditor("vscode", "VS Code"),
@@ -98,8 +101,14 @@ def make_state(tmp_path, checks=None, demo=None, environ=None, chat=None):
         environ={} if environ is None else environ,
         check=checks or Checks(),
         send_chat=chat or no_network,
+        fetch_models=models or no_network,
+        choose_folder=picker or no_picker,
     )
     return state, desktop
+
+
+def no_picker(start):
+    raise AssertionError("a test reached for the folder picker without a fake")
 
 
 def no_network(*args, **kwargs):
@@ -303,6 +312,75 @@ def test_an_unusable_ai_setting_says_where_to_change_it(tmp_path):
     settled(state)
 
 
+def test_a_key_can_be_saved_and_forgotten_and_is_never_shown(tmp_path):
+    state, desktop = make_state(tmp_path)
+    assert not state.key_status("gemini").saved
+    assert state.save_key("gemini", f"  {SAVED_KEY} ") is None
+    assert desktop.keys["gemini"] == SAVED_KEY  # trimmed
+    status = state.key_status("gemini")
+    assert status.saved
+    assert SAVED_KEY not in status.text
+    state.forget_key("gemini")
+    assert "gemini" not in desktop.keys
+
+
+def test_a_keyring_that_cannot_save_says_why(tmp_path):
+    state, _ = make_state(tmp_path)
+
+    def refuse(provider_id, key):
+        raise OSError("The system keyring could not save the key: locked")
+
+    state.keys = replace(state.keys, set=refuse)
+    assert "locked" in state.save_key("gemini", SAVED_KEY)
+
+
+def test_a_providers_models_are_listed_with_its_key(tmp_path):
+    asked = []
+
+    def models(connection):
+        asked.append(connection)
+        return [ModelInfo("a/b", "A B", 1000, 0.0, 0.0)]
+
+    state, desktop = make_state(tmp_path, models=models)
+    desktop.keys["openrouter"] = SAVED_KEY
+    found, problem = state.list_models("openrouter", "")
+    assert problem is None
+    assert [model.id for model in found] == ["a/b"]
+    assert asked[0].key.value == SAVED_KEY
+
+
+def test_a_model_list_that_fails_says_why(tmp_path):
+    def models(connection):
+        raise AiError("The provider is down.")
+
+    state, _ = make_state(tmp_path, models=models)
+    found, problem = state.list_models("openrouter", "")
+    assert found == []
+    assert "down" in problem
+    found, problem = state.list_models("custom", "")  # no address
+    assert found == []
+    assert problem
+
+
+def test_the_test_chat_uses_the_chosen_provider_and_model(tmp_path):
+    sent = []
+
+    def chat(connection, messages):
+        sent.append((connection.provider.id, connection.model))
+        return Reply("Paris", connection.model, 1, 1, 0.2)
+
+    state, _ = make_state(tmp_path, chat=chat)
+    line = state.test_chat("local", "qwen3:8b", "", "Capital of France?")
+    assert line.text == "Paris"
+    assert sent == [("local", "qwen3:8b")]
+    assert len(state.chat.lines) == 2
+    failed = state.test_chat("gemini", "gemini-x", "", "Hello")  # no key
+    assert failed.role == "error"
+    assert "GEMINI_API_KEY" in failed.text
+    state.chat.clear()
+    assert state.chat.lines == []
+
+
 # Opening things
 
 
@@ -351,6 +429,32 @@ def test_an_editor_that_cannot_open_the_file_says_so(tmp_path, trouble):
     else:
         desktop.editors["vscode"].failure = OSError("code is broken")
     assert state.open_finding(BROKEN).level == ERROR
+
+
+def test_browsing_asks_the_folder_picker_from_the_typed_folder(tmp_path):
+    starts = []
+
+    def picker(start):
+        starts.append(start)
+        return tmp_path / "chosen"
+
+    state, _ = make_state(tmp_path, picker=picker)
+    assert state.browse(tmp_path / "typed") == (tmp_path / "chosen", None)
+    assert starts == [tmp_path / "typed"]
+
+
+def test_a_cancelled_or_missing_folder_picker_is_explained(tmp_path):
+    state, _ = make_state(tmp_path, picker=lambda start: None)
+    assert state.browse(None) == (None, None)
+
+    def broken(start):
+        raise OSError("no desktop session")
+
+    state, _ = make_state(tmp_path, picker=broken)
+    folder, problem = state.browse(None)
+    assert folder is None
+    assert "no desktop session" in problem
+    assert "Type the path" in problem
 
 
 def test_addresses_open_in_the_browser(tmp_path):

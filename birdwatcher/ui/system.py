@@ -286,6 +286,40 @@ def show_in_file_browser(folder):
     _open_with_system(folder)
 
 
+PICKER_FAILED = 3  # pick_folder's exit status when no picker can be shown
+
+
+def choose_folder_in_process(start, run=subprocess.run):
+    """
+    Ask for a folder with choose_folder_dialog, run in a separate Python
+    process (birdwatcher.ui.pick_folder), where it has a main thread of its
+    own: so it can be called from any thread, such as a web request's.
+
+    Args:
+        start (Path | None): The folder to start in.
+        run (Callable): Runs a command, as subprocess.run.
+
+    Returns:
+        Path | None: The chosen folder, or None when the picker was cancelled.
+
+    Raises:
+        OSError: No folder picker can be shown, or the process could not run;
+            the message says why.
+    """
+    command = [sys.executable, "-m", "birdwatcher.ui.pick_folder"]
+    if start is not None:
+        command.append(str(start))
+    try:
+        # No timeout: the picker stays open as long as the person needs.
+        result = run(command, capture_output=True, text=True, check=False)
+    except OSError as error:
+        raise OSError(f"Could not start the folder picker: {error}") from error
+    if result.returncode != 0:
+        raise OSError(result.stderr.strip() or "No folder picker can be shown.")
+    chosen = result.stdout.strip()
+    return Path(chosen) if chosen else None
+
+
 def choose_folder_dialog(start):
     """
     Ask for a folder with the system's own folder picker (Explorer's on
