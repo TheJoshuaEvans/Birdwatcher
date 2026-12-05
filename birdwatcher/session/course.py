@@ -1,0 +1,977 @@
+"""
+One course's findings and everything done with them: checking (in the
+background, with progress, stopping and re-checking), fixing, undoing and
+clearing fixes, ignoring, adding words to the course's dictionary, and asking
+the AI model about spelling errors.
+
+Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
+"""
+
+import logging
+import threading
+import time
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
+
+from birdwatcher.checks.spelling import word_of
+from birdwatcher.checks.spelling_triage import (
+    ai_fix,
+    asks_ai,
+    estimate,
+    load_verdicts,
+    questions_for,
+    save_verdicts,
+    triage,
+    verdict_key,
+)
+from birdwatcher.core.dictionary import DictionaryError, add_words
+from birdwatcher.core.fix_log import FixedFinding, load_fixed, save_fixed
+from birdwatcher.core.fixes import FixError, apply_fix, undo_fix
+from birdwatcher.core.ignores import ignore_finding, load_ignores, save_ignores
+from birdwatcher.core.run import CheckFinished, CheckProgress, CheckStarted, RunResult
+from birdwatcher.session.rows import FIXED, IGNORED, OPEN, Row, row_order
+
+_log = logging.getLogger(__name__)
+
+CONTEXT_LINES = 6  # source lines shown above and below a finding
+INFO, WARNING, ERROR = "info", "warning", "error"  # Notice levels
+GONE = "That finding is no longer in the list; it may have changed. Look again."
+
+
+def _now():
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class Notice:
+    """
+    A message for the user about something that happened.
+
+    Attributes:
+        text (str): What happened, as a sentence.
+        level (str): INFO, WARNING or ERROR.
+    """
+
+    text: str
+    level: str = INFO
+
+
+@dataclass(frozen=True)
+class Progress:
+    """
+    The latest progress report of the check that is running.
+
+    Attributes:
+        title (str): The check's title.
+        done (int | None): How much of its work is done, when it reports it.
+        total (int | None): How much work there is, when it reports it.
+        detail (str | None): What it is working on (such as a web site).
+    """
+
+    title: str
+    done: int | None = None
+    total: int | None = None
+    detail: str | None = None
+
+
+@dataclass(frozen=True)
+class AskProgress:
+    """
+    How asking the AI model is coming along.
+
+    Attributes:
+        model (str): The model asked.
+        done (int): Requests answered so far.
+        total (int): Requests in all.
+        seconds (float): Time since asking started.
+        stopping (bool): Whether a stop was asked (it stops after the current
+            request).
+    """
+
+    model: str
+    done: int
+    total: int
+    seconds: float
+    stopping: bool = False
+
+
+@dataclass(frozen=True)
+class Status:
+    """
+    What the session is doing.
+
+    Attributes:
+        running (bool): A check run is going.
+        stopping (bool): A stop was asked and the run is winding down.
+        progress (Progress | None): The running check's latest progress
+            report, while a check that reports progress runs.
+        stopped (tuple[str, ...] | None): After a stopped run, the titles of
+            the checks it did not finish (their findings are from an earlier
+            run, or missing); None after a run that finished.
+        error (str | None): Why the last run failed, if it did.
+        checked (bool): Whether any run has finished, so findings are known.
+        asking (AskProgress | None): Asking the AI model, while it lasts.
+    """
+
+    running: bool
+    stopping: bool
+    progress: Progress | None
+    stopped: tuple | None
+    error: str | None
+    checked: bool
+    asking: AskProgress | None
+
+
+@dataclass(frozen=True)
+class Excerpt:
+    """
+    The lines around a finding.
+
+    Attributes:
+        first (int): The number of the first line shown.
+        lines (tuple[str, ...]): The lines, in order.
+        line (int): The finding's line.
+    """
+
+    first: int
+    lines: tuple
+    line: int
+
+
+@dataclass(frozen=True)
+class FixAllReport:
+    """
+    How fixing every finding in a branch went.
+
+    Attributes:
+        fixed (int): Findings fixed.
+        total (int): Findings it tried to fix.
+        failures (tuple[tuple[Finding, str], ...]): Each finding that could not
+            be fixed, and why.
+    """
+
+    fixed: int
+    total: int
+    failures: tuple = ()
+
+
+@dataclass(frozen=True)
+class AskReport:
+    """
+    How asking the AI model about a branch's spelling errors went.
+
+    Attributes:
+        answered (int): Errors with a verdict afterwards.
+        asked (int): Errors asked about.
+        tokens (int): Tokens used, sent and received.
+        seconds (float): How long it took.
+        failures (tuple[str, ...]): Requests skipped, and why.
+        stopped (bool): Whether it was stopped before every request was sent.
+        error (str | None): Why asking stopped early, if it did.
+    """
+
+    answered: int
+    asked: int
+    tokens: int
+    seconds: float
+    failures: tuple = ()
+    stopped: bool = False
+    error: str | None = None
+
+
+class CourseSession:
+    """
+    A course's findings, kept up to date, and what can be done with them.
+
+    Checks run in the background: start_check returns at once, and status()
+    tells how the run is going. A new run stops any run still going, and only
+    the newest run's results are kept. While a run goes, the previous run's
+    findings stay, marked as from an earlier check (is_stale) until their
+    check finishes again; a stopped run keeps the findings of the checks it
+    finished and of the earlier run for the rest.
+
+    Fixes, ignores and AI verdicts are kept in files (per course folder) and
+    loaded when the session starts. Fixing, undoing and adding a word check
+    again; clearing, ignoring and un-ignoring do not. Every change is logged.
+
+    Findings are named by their id (Finding.id). An operation that cannot be
+    done says why in the Notice it returns (level ERROR) and changes nothing.
+    Notices about background work (a failed run, the AI's answers) are kept
+    until take_notices collects them.
+
+    All methods may be called from any thread.
+
+    Args:
+        course_dir (Path): The course folder.
+        check (Callable[..., RunResult]): Checks a course, as
+            check(course_dir, on_event=..., should_stop=..., fresh=...);
+            called on a background thread. May raise.
+        fix_log_path (Path): The fix log (core.fix_log).
+        ignore_path (Path): The ignore list (core.ignores).
+        verdict_path (Path | None): Where AI verdicts are kept
+            (spelling_triage.save_verdicts); None keeps them in memory only.
+        send_chat (Callable[[Connection, list[dict]], Reply] | None): Sends a
+            conversation to a model (core.ai.chat); None means the AI cannot
+            be asked.
+        now (Callable[[], datetime]): The current time, for fix and ignore
+            records.
+        monotonic (Callable[[], float]): A clock for timing the AI's answers.
+    """
+
+    def __init__(
+        self,
+        course_dir,
+        check,
+        *,
+        fix_log_path,
+        ignore_path,
+        verdict_path=None,
+        send_chat=None,
+        now=_now,
+        monotonic=time.monotonic,
+    ):
+        self.course_dir = Path(course_dir)
+        self._check = check
+        self._fix_log_path = fix_log_path
+        self._ignore_path = ignore_path
+        self._verdict_path = verdict_path
+        self._send_chat = send_chat
+        self._now = now
+        self._monotonic = monotonic
+        self._lock = threading.RLock()
+        self._threads = []
+        self._notices = []
+        # The checks
+        self._run = None  # the latest results, merged across runs
+        self._stale = set()  # ids of checks whose findings are from an earlier run
+        self._generation = 0  # a newer run makes older runs stop and be ignored
+        self._stop_asked = threading.Event()
+        self._running = False
+        self._running_title = None
+        self._progress = None
+        self._stopped_titles = None
+        self._error = None
+        # What was done with the findings
+        self._fixed = load_fixed(fix_log_path, self.course_dir)
+        self._ignores = load_ignores(ignore_path, self.course_dir)
+        self._verdicts = (
+            {} if verdict_path is None else load_verdicts(verdict_path, self.course_dir)
+        )
+        # Finding a verdict's key reads the file, so keys (and the fixes the
+        # verdicts decide) are kept until the next check.
+        self._verdict_keys, self._ai_fixes = {}, {}
+        self._asking = None  # {"model", "done", "total", "started"} while asking
+        self._ask_stop = threading.Event()
+        self._reports = {}  # group key -> [FixAllReport | None, AskReport | None]
+
+    # Background work
+
+    def _spawn(self, target, *args):
+        thread = threading.Thread(target=target, args=args, daemon=True)
+        with self._lock:
+            self._threads = [t for t in self._threads if t.is_alive()] + [thread]
+        thread.start()
+
+    def wait(self, timeout=None):
+        """
+        Wait for the background work started so far to end.
+
+        Args:
+            timeout (float | None): Seconds to wait at most; None waits as long
+                as it takes.
+
+        Returns:
+            bool: True when no background work is left.
+        """
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            with self._lock:
+                alive = [thread for thread in self._threads if thread.is_alive()]
+                self._threads = alive
+            if not alive:
+                return True
+            for thread in alive:
+                remaining = None if deadline is None else deadline - time.monotonic()
+                if remaining is not None and remaining <= 0:
+                    return False
+                thread.join(remaining)
+
+    def _notify(self, text, level=INFO):
+        with self._lock:
+            self._notices.append(Notice(text, level))
+
+    def take_notices(self):
+        """
+        The notices from background work since the last call (each is given
+        once).
+
+        Returns:
+            list[Notice]: Oldest first.
+        """
+        with self._lock:
+            notices, self._notices = self._notices, []
+        return notices
+
+    # Checking
+
+    def start_check(self, fresh=False):
+        """
+        Check the course again, in the background (stopping any run going).
+
+        Args:
+            fresh (bool): Ask web sites afresh instead of using the day's
+                cached answers.
+        """
+        with self._lock:
+            self._generation += 1
+            generation = self._generation
+            self._verdict_keys, self._ai_fixes = {}, {}  # files may have changed
+            self._stop_asked = threading.Event()
+            stop_asked = self._stop_asked
+            self._running = True
+            self._running_title = self._progress = None
+            self._stopped_titles = self._error = None
+            if self._run is not None:
+                self._stale = {result.check.id for result in self._run.results}
+            _log.info(
+                "checking %s%s",
+                self.course_dir,
+                " (asking web sites afresh)" if fresh else "",
+            )
+
+        def should_stop():
+            return stop_asked.is_set() or generation != self._generation
+
+        self._spawn(self._check_in_background, generation, should_stop, fresh)
+
+    def _check_in_background(self, generation, should_stop, fresh):
+        def on_event(event):
+            with self._lock:
+                if generation == self._generation:
+                    self._on_event(event)
+
+        try:
+            run = self._check(
+                self.course_dir, on_event=on_event, should_stop=should_stop, fresh=fresh
+            )
+        except Exception as error:  # noqa: BLE001 (a failed run is reported, never raised)
+            with self._lock:
+                if generation == self._generation:
+                    self._failed(error)
+        else:
+            with self._lock:
+                if generation == self._generation:
+                    self._finish(run)
+
+    def _on_event(self, event):
+        if isinstance(event, CheckStarted):
+            self._running_title = event.check.title
+        elif isinstance(event, CheckProgress):
+            self._progress = Progress(
+                event.check.title, event.done, event.total, event.detail
+            )
+        elif isinstance(event, CheckFinished):
+            self._running_title = None
+            if self._progress and self._progress.title == event.result.check.title:
+                self._progress = None
+            self._merge(event.result)
+
+    def _merge(self, result):
+        """Put a check's newest result in place of its previous one."""
+        self._stale.discard(result.check.id)
+        if self._run is None:
+            self._run = RunResult(self.course_dir, self._now(), (result,))
+            return
+        results = list(self._run.results)
+        ids = [previous.check.id for previous in results]
+        if result.check.id in ids:
+            results[ids.index(result.check.id)] = result
+        else:
+            results.append(result)
+        self._run = replace(self._run, results=tuple(results))
+
+    def _finish(self, run):
+        self._running = False
+        self._progress = None
+        count = len(run.findings)
+        _log.info(
+            "checked %s: %d %s%s",
+            self.course_dir,
+            count,
+            "finding" if count == 1 else "findings",
+            " (stopped before the end)" if run.stopped else "",
+        )
+        if run.stopped:
+            if self._run is None:
+                self._run = replace(run, results=())
+            for result in run.results:
+                self._merge(result)
+            titles = [
+                result.check.title
+                for result in self._run.results
+                if result.check.id in self._stale
+            ]
+            if self._running_title and self._running_title not in titles:
+                titles.append(self._running_title)
+            self._stopped_titles = tuple(titles)
+        else:
+            self._run = run
+            self._stale = set()
+        self._running_title = None
+
+    def _failed(self, error):
+        _log.error("checking %s failed", self.course_dir, exc_info=error)
+        self._running = False
+        self._progress = self._running_title = None
+        self._error = str(error)
+        self._notify(f"Could not check the course: {error}", ERROR)
+
+    def stop(self):
+        """
+        Stop what is going: asking the AI (after the current request), or
+        else the check run (at its next progress report).
+
+        Returns:
+            bool: Whether there was something to stop.
+        """
+        with self._lock:
+            if self._asking is not None and not self._ask_stop.is_set():
+                _log.info("stop asking after the current request")
+                self._ask_stop.set()
+                return True
+            if self._running and not self._stop_asked.is_set():
+                _log.info("stop checking")
+                self._stop_asked.set()
+                return True
+            return False
+
+    def status(self):
+        """
+        What the session is doing now.
+
+        Returns:
+            Status: The run's and the AI's state.
+        """
+        with self._lock:
+            asking = None
+            if self._asking is not None:
+                asking = AskProgress(
+                    self._asking["model"],
+                    self._asking["done"],
+                    self._asking["total"],
+                    self._monotonic() - self._asking["started"],
+                    self._ask_stop.is_set(),
+                )
+            return Status(
+                running=self._running,
+                stopping=self._running and self._stop_asked.is_set(),
+                progress=self._progress,
+                stopped=self._stopped_titles,
+                error=self._error,
+                checked=self._run is not None,
+                asking=asking,
+            )
+
+    # The findings
+
+    def rows(self):
+        """
+        Every row of the findings list, unfiltered and in row_order: the open
+        and ignored findings of the latest results (a spelling finding with an
+        AI verdict carries the fix its verdict decides), and every fixed one.
+
+        Returns:
+            list[Row]: The rows.
+        """
+        with self._lock:
+            found = [] if self._run is None else self._run.findings
+            rows = [
+                Row(finding, ignore=self._ignore_for(finding))
+                for finding in map(self._with_ai_fix, found)
+            ]
+            rows += [Row(entry.finding, entry) for entry in self._fixed]
+        return sorted(rows, key=row_order)
+
+    def _ignore_for(self, finding):
+        return next((i for i in self._ignores if i.matches(finding)), None)
+
+    def _row(self, finding_id, state):
+        return next(
+            (
+                row
+                for row in self.rows()
+                if row.finding.id == finding_id and row.state == state
+            ),
+            None,
+        )
+
+    def check_titles(self):
+        """
+        The checks of the latest results.
+
+        Returns:
+            dict[str, str]: Check id -> title, in check order.
+        """
+        with self._lock:
+            if self._run is None:
+                return {}
+            return {result.check.id: result.check.title for result in self._run.results}
+
+    def is_stale(self, finding):
+        """
+        Whether a finding comes from an earlier run: its check has not
+        finished in the run going now, or did not in the last (stopped) run.
+
+        Args:
+            finding (Finding): A finding of the latest results.
+
+        Returns:
+            bool: True for a finding from an earlier run.
+        """
+        with self._lock:
+            return finding.check in self._stale
+
+    def still_reported(self, finding):
+        """
+        Whether the latest results still report a fixed finding's problem
+        (same check, file and line).
+
+        Args:
+            finding (Finding): A fixed finding.
+
+        Returns:
+            bool | None: The answer, or None before any results.
+        """
+        with self._lock:
+            if self._run is None:
+                return None
+            return any(
+                (other.check, other.path, other.line)
+                == (finding.check, finding.path, finding.line)
+                for other in self._run.findings
+            )
+
+    def verdict(self, finding):
+        """
+        The AI's verdict on a spelling finding's word in its line.
+
+        Args:
+            finding (Finding): A finding.
+
+        Returns:
+            Verdict | None: The verdict, or None when there is none.
+        """
+        with self._lock:
+            return self._verdict_for(finding)
+
+    def _verdict_for(self, finding):
+        if not self._verdicts or word_of(finding) is None:
+            return None
+        if finding.id not in self._verdict_keys:
+            self._verdict_keys[finding.id] = verdict_key(self.course_dir, finding)
+        return self._verdicts.get(self._verdict_keys[finding.id])
+
+    def _with_ai_fix(self, finding):
+        """The finding with the fix its word's verdict decides (in place of
+        the check's own), or unchanged when its word has no verdict."""
+        verdict = self._verdict_for(finding)
+        if verdict is None:
+            return finding
+        key = (finding, verdict)
+        if key not in self._ai_fixes:
+            self._ai_fixes[key] = ai_fix(self.course_dir, finding, verdict)
+        return replace(finding, fix=self._ai_fixes[key])
+
+    def can_ask(self, row):
+        """
+        Whether the AI could be asked about a row's word: an open spelling
+        error, while the AI can be asked at all.
+
+        Args:
+            row (Row): A row.
+
+        Returns:
+            bool: The answer (also when it already has a verdict).
+        """
+        return self._send_chat is not None and row.is_open and asks_ai(row.finding)
+
+    def excerpt(self, finding):
+        """
+        The lines around a finding (CONTEXT_LINES each side).
+
+        Args:
+            finding (Finding): A finding.
+
+        Returns:
+            Excerpt | None: The lines, or None for a finding about a whole file
+                or a file that is gone.
+        """
+        source = self.course_dir / finding.path
+        if finding.line is None or not source.is_file():
+            return None
+        lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
+        first = max(1, finding.line - CONTEXT_LINES)
+        last = min(len(lines), finding.line + CONTEXT_LINES)
+        return Excerpt(first, tuple(lines[first - 1 : last]), finding.line)
+
+    # Changing things
+
+    def fix(self, finding_id):
+        """
+        Apply an open finding's fix to its file, record it in the fix log, and
+        check again.
+
+        Args:
+            finding_id (str): The finding.
+
+        Returns:
+            Notice: What happened.
+        """
+        with self._lock:
+            row = self._row(finding_id, OPEN)
+            if row is None:
+                return Notice(GONE, ERROR)
+            finding = row.finding
+            if finding.fix is None:
+                return Notice("That finding has no fix to apply.", ERROR)
+            try:
+                apply_fix(self.course_dir / finding.path, finding.fix)
+            except FixError as error:
+                return Notice(f"Not fixed: {error}", ERROR)
+            _log.info("fixed %s", _describe_fix(finding))
+            self._fixed.append(FixedFinding(finding, self._now()))
+            self._save_fixed()
+        self.start_check()
+        return Notice(f"Fixed {finding.path}, line {finding.fix.line}.")
+
+    def fix_all(self, finding_ids, group_key):
+        """
+        Apply the fixes of open findings, skipping any that fail, record them,
+        and check once; the report is kept for the branch.
+
+        Args:
+            finding_ids (Sequence[str]): The findings.
+            group_key (tuple[str, ...]): The branch they are in (Group.key).
+
+        Returns:
+            FixAllReport: How it went.
+        """
+        wanted = set(finding_ids)
+        with self._lock:
+            findings = [
+                row.finding
+                for row in self.rows()
+                if row.is_open and row.finding.id in wanted and row.finding.fix
+            ]
+            failures = []
+            for finding in findings:
+                try:
+                    apply_fix(self.course_dir / finding.path, finding.fix)
+                except FixError as error:
+                    _log.warning(
+                        "fix all: not fixed %s: %s", _describe_fix(finding), error
+                    )
+                    failures.append((finding, str(error)))
+                    continue
+                _log.info("fix all: fixed %s", _describe_fix(finding))
+                self._fixed.append(FixedFinding(finding, self._now()))
+            self._save_fixed()
+            report = FixAllReport(
+                len(findings) - len(failures), len(findings), tuple(failures)
+            )
+            self._reports.setdefault(tuple(group_key), [None, None])[0] = report
+        self.start_check()
+        return report
+
+    def undo(self, finding_id):
+        """
+        Put a fixed finding's original text back, forget the fix, and check
+        again.
+
+        Args:
+            finding_id (str): The fixed finding.
+
+        Returns:
+            Notice: What happened.
+        """
+        with self._lock:
+            entry = self._fixed_entry(finding_id)
+            if entry is None:
+                return Notice(GONE, ERROR)
+            finding = entry.finding
+            try:
+                undo_fix(self.course_dir / finding.path, finding.fix)
+            except FixError as error:
+                return Notice(f"Not undone: {error}", ERROR)
+            _log.info("undid %s", _describe_fix(finding))
+            self._fixed.remove(entry)
+            self._save_fixed()
+        self.start_check()
+        return Notice(f"Undid the fix in {finding.path}, line {finding.fix.line}.")
+
+    def _fixed_entry(self, finding_id):
+        return next((e for e in self._fixed if e.finding.id == finding_id), None)
+
+    def clear(self, finding_id):
+        """
+        Forget a fixed finding, leaving its file as it is.
+
+        Args:
+            finding_id (str): The fixed finding.
+
+        Returns:
+            Notice: What happened.
+        """
+        with self._lock:
+            entry = self._fixed_entry(finding_id)
+            if entry is None:
+                return Notice(GONE, ERROR)
+            _log.info("cleared the fix of %s", _describe(entry.finding))
+            self._fixed.remove(entry)
+            self._save_fixed()
+        return Notice("Cleared the fix from the list; the file keeps it.")
+
+    def clear_all(self):
+        """Forget every fixed finding of the course, leaving the files as they
+        are."""
+        with self._lock:
+            _log.info("cleared all %d fixes", len(self._fixed))
+            self._fixed = []
+            self._save_fixed()
+
+    def _save_fixed(self):
+        save_fixed(self._fix_log_path, self.course_dir, self._fixed)
+
+    def ignore(self, finding_id, reason=""):
+        """
+        Ignore an open finding (core.ignores: matched by check, file and
+        message).
+
+        Args:
+            finding_id (str): The finding.
+            reason (str): Why; may be empty.
+
+        Returns:
+            Notice: What happened.
+        """
+        with self._lock:
+            row = self._row(finding_id, OPEN)
+            if row is None:
+                return Notice(GONE, ERROR)
+            reason = reason.strip()
+            _log.info(
+                "ignored %s, reason: %s", _describe(row.finding), reason or "(none)"
+            )
+            self._ignores.append(ignore_finding(row.finding, reason, self._now()))
+            self._save_ignores()
+        return Notice("Ignored. Show ignored findings to bring it back.")
+
+    def unignore(self, finding_id):
+        """
+        Stop ignoring an ignored finding.
+
+        Args:
+            finding_id (str): The finding.
+
+        Returns:
+            Notice: What happened.
+        """
+        with self._lock:
+            row = self._row(finding_id, IGNORED)
+            if row is None:
+                return Notice(GONE, ERROR)
+            _log.info("un-ignored %s", _describe(row.finding))
+            self._ignores = [i for i in self._ignores if not i.matches(row.finding)]
+            self._save_ignores()
+        return Notice("No longer ignored.")
+
+    def _save_ignores(self):
+        save_ignores(self._ignore_path, self.course_dir, self._ignores)
+
+    def add_word(self, finding_id):
+        """
+        Add an open spelling finding's word to the course's dictionary
+        (core.dictionary.add_words), then check again.
+
+        Args:
+            finding_id (str): The finding.
+
+        Returns:
+            Notice: What happened.
+        """
+        with self._lock:
+            row = self._row(finding_id, OPEN)
+            if row is None:
+                return Notice(GONE, ERROR)
+            word = word_of(row.finding)
+            if word is None:
+                return Notice("Only a spelling finding has a word to add.", ERROR)
+            try:
+                written = add_words(self.course_dir, [word])
+            except DictionaryError as error:
+                return Notice(f"Not added: {error}", ERROR)
+            _log.info("added '%s' to %s", word, written)
+        self.start_check()
+        return Notice(f"Added '{word}' to {written.name}.")
+
+    # Asking the AI
+
+    def _askable(self, finding_ids):
+        wanted = set(finding_ids)
+        return [
+            row.finding
+            for row in self.rows()
+            if row.finding.id in wanted and self.can_ask(row)
+        ]
+
+    def estimate(self, finding_ids):
+        """
+        What asking the AI about some findings would take.
+
+        Args:
+            finding_ids (Sequence[str]): Open findings.
+
+        Returns:
+            Estimate: Questions, requests and tokens (spelling_triage.estimate).
+        """
+        return estimate(questions_for(self.course_dir, self._askable(finding_ids)))
+
+    def ask_ai(self, finding_ids, connection, group_key=None):
+        """
+        Ask the AI model about open spelling findings' words, in the
+        background (spelling_triage.triage). The verdicts are kept and saved;
+        a notice reports them, and with a group_key, a report is kept for the
+        branch.
+
+        Args:
+            finding_ids (Sequence[str]): The findings.
+            connection (Connection): The model to ask (core.ai.connect).
+            group_key (tuple[str, ...] | None): The branch asked about, if any.
+
+        Returns:
+            Notice | None: That asking started, or why it cannot (ERROR); None
+                when there is nothing to ask.
+        """
+        if self._send_chat is None:
+            return Notice("The AI model cannot be asked here.", ERROR)
+        with self._lock:
+            if self._asking is not None:
+                return Notice(
+                    "The AI model is still being asked: wait for it, or stop it.",
+                    ERROR,
+                )
+            findings = self._askable(finding_ids)
+            questions = questions_for(self.course_dir, findings)
+            if not questions:
+                return None
+            self._ask_stop = threading.Event()
+            self._asking = {
+                "model": connection.model,
+                "done": 0,
+                "total": estimate(questions).requests,
+                "started": self._monotonic(),
+            }
+            stop = self._ask_stop
+        count = "1 error" if len(findings) == 1 else f"{len(findings):,} errors"
+        _log.info(
+            "asking %s about %s (%d questions): %s",
+            connection.model,
+            count,
+            len(questions),
+            ", ".join(question.word for question in questions),
+        )
+        self._spawn(
+            self._ask_in_background, connection, questions, findings, group_key, stop
+        )
+        return Notice(f"Asking {connection.model} about {count}…")
+
+    def _ask_in_background(self, connection, questions, findings, group_key, stop):
+        def ask(messages):
+            return self._send_chat(connection, messages)
+
+        def on_request(number, total):
+            with self._lock:
+                if self._asking is not None:
+                    self._asking["done"], self._asking["total"] = number - 1, total
+
+        try:
+            result = triage(questions, ask, on_request, stop.is_set)
+        except Exception as error:  # noqa: BLE001 (a failed ask is reported, never raised)
+            _log.error("asking the AI failed", exc_info=error)
+            with self._lock:
+                self._asking = None
+            self._notify(f"Could not ask the AI: {error}", ERROR)
+            return
+        with self._lock:
+            self._asked(findings, result, group_key)
+
+    def _asked(self, findings, result, group_key):
+        seconds = self._monotonic() - self._asking["started"]
+        self._asking = None
+        for verdict in result.verdicts.values():
+            _log.info(
+                "verdict on '%s': %s%s (%s)",
+                verdict.word,
+                verdict.kind,
+                f" -> '{verdict.correction}'" if verdict.correction else "",
+                verdict.reason,
+            )
+        self._verdicts.update(result.verdicts)
+        if self._verdict_path is not None and result.verdicts:
+            save_verdicts(self._verdict_path, self.course_dir, self._verdicts)
+        answered = sum(1 for f in findings if self._verdict_for(f) is not None)
+        tokens = result.input_tokens + result.output_tokens
+        used = f" ({tokens:,} tokens)" if tokens else ""
+        if result.error:
+            self._notify(f"{result.error}{used}", ERROR)
+        else:
+            report = f"AI verdicts on {answered} of {len(findings)} errors{used}."
+            if result.unanswered:
+                report += f" No answer about: {', '.join(result.unanswered)}."
+            self._notify(report, WARNING if result.unanswered else INFO)
+        if group_key is not None:
+            self._reports.setdefault(tuple(group_key), [None, None])[1] = AskReport(
+                answered,
+                len(findings),
+                tokens,
+                seconds,
+                tuple(result.failures),
+                result.stopped,
+                result.error,
+            )
+
+    def reports(self, group_key):
+        """
+        The latest reports kept for a branch.
+
+        Args:
+            group_key (tuple[str, ...]): The branch (Group.key).
+
+        Returns:
+            tuple[FixAllReport | None, AskReport | None]: Its fix-all and
+                ask-AI reports, if any.
+        """
+        with self._lock:
+            return tuple(self._reports.get(tuple(group_key), (None, None)))
+
+
+def _describe(finding):
+    """A finding for the log: check, file, line and message."""
+    line = "" if finding.line is None else f" line {finding.line}"
+    return f"{finding.check} {finding.path}{line}: {finding.message}"
+
+
+def _describe_fix(finding):
+    """A finding's fix for the log: where, and each change."""
+    changes = "; ".join(
+        f"line {line}: '{before}' -> '{after}'"
+        for line, before, after in [
+            (finding.fix.line, finding.fix.before, finding.fix.after),
+            *((e.line, e.before, e.after) for e in finding.fix.also),
+        ]
+    )
+    return f"{finding.path} ({finding.check}) {changes}"
+
+
+__all__ = ["FIXED", "IGNORED", "OPEN", "CourseSession", "Notice"]

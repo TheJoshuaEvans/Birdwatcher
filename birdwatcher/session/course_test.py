@@ -1,0 +1,510 @@
+"""
+Contract tests for birdwatcher.session.course, on real files in a temporary
+course folder, with the checks run by core.run.run_checks and only the AI
+model faked. The fakes here are shared with the web app's tests.
+
+Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
+"""
+
+import json
+import re
+import sys
+import threading
+import time
+from datetime import UTC, datetime
+
+import pytest
+
+from birdwatcher.checks.spelling_triage import KEEP
+from birdwatcher.core.ai import AiError, Reply, connect
+from birdwatcher.core.check import Check
+from birdwatcher.core.findings import Finding, Fix, Severity
+from birdwatcher.core.run import run_checks
+from birdwatcher.session.course import ERROR, CourseSession, Notice
+from birdwatcher.session.rows import FIXED, IGNORED, OPEN
+
+WHEN = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+WAIT = 5  # seconds a test waits for background work
+PAGE_A = "one\ntwo\nthe broken line\nfour\n"
+PAGE_B = "alpha\nbeta line\n"
+BROKEN = Finding(
+    "links",
+    Severity.ERROR,
+    "docs/A.md",
+    3,
+    "Broken link.",
+    Fix(3, "the broken line", "the fixed line"),
+)
+SECOND = Finding("links", Severity.WARNING, "docs/B.md", 2, "Second problem.")
+SLOW = Finding("slow", Severity.WARNING, "docs/B.md", 1, "Slow problem.")
+LINKS_TITLE, SLOW_TITLE = "Broken section links", "Slow links"
+
+SPELLING_PAGE = (
+    "Spelling\nWe use sckit here.\nAsk Claude Sonet.\nRun `numpi` now.\nWriten by me.\n"
+)
+SCKIT = Finding(
+    "spelling",
+    Severity.ERROR,
+    "docs/S.md",
+    2,
+    "'sckit' is not in the dictionary. Did you mean one of: skit, scat?",
+)
+SONET = Finding(
+    "spelling",
+    Severity.ERROR,
+    "docs/S.md",
+    3,
+    "'Sonet' is not in the dictionary. Did you mean one of: sonnet, sonnets?",
+)
+API_KEY = "sk-or-v1-test-key"
+AI_MODEL = "test/model-1"
+QUESTION_ITEM = re.compile(r'^(\d+)\. "([^"]+)" in \S+: (.*)$', re.MULTILINE)
+
+
+def make_course(folder):
+    """A usable course folder with the pages the findings here are about."""
+    docs = folder / "docs"
+    docs.mkdir(parents=True)
+    (docs / "A.md").write_text(PAGE_A, encoding="utf-8")
+    (docs / "B.md").write_text(PAGE_B, encoding="utf-8")
+    (docs / "S.md").write_text(SPELLING_PAGE, encoding="utf-8")
+    return folder
+
+
+class Checks:
+    """
+    Stands in for check_course with real checks run by run_checks: "links"
+    finds `links` (changeable between runs); with `slow` given, a slow check
+    reports progress (3 of 10, at en.wikipedia.org) until `gate` is set, then
+    finds `slow`. Records each run's should_stop and fresh; `failure`, when
+    set, is raised instead of checking.
+    """
+
+    def __init__(self, links=(BROKEN,), slow=None):
+        self.links = list(links)
+        self.slow = None if slow is None else list(slow)
+        self.gate = threading.Event()
+        self.gate.set()
+        self.stops, self.fresh = [], []
+        self.failure = None
+
+    def __call__(self, course_dir, on_event=None, should_stop=None, fresh=False):
+        self.stops.append(should_stop)
+        self.fresh.append(fresh)
+        if self.failure is not None:
+            raise self.failure
+        checks = [Check("links", LINKS_TITLE, "d", lambda context: list(self.links))]
+        if self.slow is not None:
+            checks.append(Check("slow", SLOW_TITLE, "d", self._slow))
+        return run_checks(
+            course_dir, checks, on_event=on_event, should_stop=should_stop
+        )
+
+    def _slow(self, context):
+        context.report_progress(3, 10, "en.wikipedia.org")
+        while not self.gate.wait(0.01):
+            context.report_progress(3, 10, "en.wikipedia.org")
+        return list(self.slow)
+
+
+class FakeChat:
+    """Stands in for core.ai.chat: answers each numbered question it is sent
+    whose word is in `words` ({word: correction, or None to keep}), and
+    records each conversation. The exceptions in `failures` are raised
+    first, one per call."""
+
+    def __init__(self, words, failures=()):
+        self.words = words
+        self.failures = list(failures)
+        self.calls = []
+
+    def __call__(self, connection, messages):
+        self.calls.append(messages)
+        if self.failures:
+            raise self.failures.pop(0)
+        verdicts = [
+            {
+                "id": int(number),
+                "word": word,
+                "verdict": "keep" if self.words[word] is None else "typo",
+                "correction": self.words[word],
+                "reason": f"the reason for {word}",
+            }
+            for number, word, _ in QUESTION_ITEM.findall(messages[-1]["content"])
+            if word in self.words
+        ]
+        return Reply(json.dumps({"verdicts": verdicts}), AI_MODEL, 120, 30, 0.5)
+
+
+class GatedChat(FakeChat):
+    """A FakeChat that holds each answer until the test opens the gate."""
+
+    def __init__(self, words, failures=()):
+        super().__init__(words, failures)
+        self.gate = threading.Event()
+
+    def __call__(self, connection, messages):
+        assert self.gate.wait(WAIT), "the test never opened the gate"
+        return super().__call__(connection, messages)
+
+
+def connection():
+    return connect("openrouter", AI_MODEL, API_KEY)
+
+
+def make_session(tmp_path, checks=None, chat=None, course=None):
+    """A session on a fresh course (or `course`), with its files in
+    tmp_path/settings; not checked yet."""
+    course = course or make_course(tmp_path / "course")
+    settings = tmp_path / "settings"
+    return CourseSession(
+        course,
+        checks or Checks(),
+        fix_log_path=settings / "fixes.json",
+        ignore_path=settings / "ignored.json",
+        verdict_path=settings / "verdicts.json",
+        send_chat=chat,
+        now=lambda: WHEN,
+    )
+
+
+def checked(session, fresh=False):
+    """Start a check and wait for it (and anything else) to end."""
+    session.start_check(fresh)
+    assert session.wait(WAIT), "the session never finished"
+    return session
+
+
+def wait_until(condition):
+    deadline = time.monotonic() + WAIT
+    while not condition():
+        assert time.monotonic() < deadline, "the session never got there"
+        time.sleep(0.01)
+
+
+def rows_of(session, state=None):
+    return [
+        (row.finding.message, row.state)
+        for row in session.rows()
+        if state is None or row.state == state
+    ]
+
+
+def page(course, name="A.md"):
+    return (course / "docs" / name).read_text(encoding="utf-8")
+
+
+# Checking
+
+
+def test_checking_finds_the_findings_in_the_background(tmp_path):
+    session = checked(make_session(tmp_path, Checks([BROKEN, SECOND])))
+    assert rows_of(session) == [("Broken link.", OPEN), ("Second problem.", OPEN)]
+    status = session.status()
+    assert status.checked
+    assert not status.running
+    assert status.stopped is None
+    assert session.check_titles() == {"links": LINKS_TITLE}
+
+
+def test_before_any_run_nothing_is_known(tmp_path):
+    session = make_session(tmp_path)
+    assert session.rows() == []
+    assert not session.status().checked
+
+
+def test_a_running_check_reports_its_progress_and_can_be_stopped(tmp_path):
+    checks = Checks(slow=[SLOW])
+    checks.gate.clear()
+    session = make_session(tmp_path, checks)
+    session.start_check()
+    wait_until(lambda: session.status().progress is not None)
+    status = session.status()
+    assert status.running
+    assert (status.progress.title, status.progress.done, status.progress.total) == (
+        SLOW_TITLE,
+        3,
+        10,
+    )
+    assert status.progress.detail == "en.wikipedia.org"
+    assert rows_of(session) == [("Broken link.", OPEN)]  # the quick check's
+    assert session.stop()
+    assert session.wait(WAIT)
+    status = session.status()
+    assert not status.running
+    assert status.stopped == (SLOW_TITLE,)
+    assert rows_of(session) == [("Broken link.", OPEN)]
+    assert not session.stop()  # nothing left to stop
+
+
+def test_a_rerun_keeps_earlier_findings_marked_until_their_check_finishes(tmp_path):
+    checks = Checks(slow=[SLOW])
+    session = checked(make_session(tmp_path, checks))
+    checks.gate.clear()
+    checks.slow = []
+    session.start_check()
+    wait_until(lambda: session.status().progress is not None)
+    [slow_row] = [row for row in session.rows() if row.finding == SLOW]
+    assert session.is_stale(slow_row.finding)
+    checks.gate.set()
+    assert session.wait(WAIT)
+    assert rows_of(session) == [("Broken link.", OPEN)]
+    assert not session.is_stale(BROKEN)
+
+
+def test_a_stopped_run_leaves_the_unfinished_checks_findings_marked(tmp_path):
+    checks = Checks(slow=[SLOW])
+    session = checked(make_session(tmp_path, checks))
+    checks.gate.clear()
+    session.start_check()
+    wait_until(lambda: session.status().progress is not None)
+    session.stop()
+    assert session.wait(WAIT)
+    assert session.is_stale(SLOW)
+    assert not session.is_stale(BROKEN)
+
+
+def test_a_new_run_stops_the_one_it_replaces(tmp_path):
+    checks = Checks(slow=[SLOW])
+    checks.gate.clear()
+    session = make_session(tmp_path, checks)
+    session.start_check()
+    wait_until(lambda: session.status().progress is not None)
+    session.start_check()
+    wait_until(lambda: len(checks.stops) == 2)
+    first, second = checks.stops
+    assert first() is True
+    assert second() is False
+    checks.gate.set()
+    assert session.wait(WAIT)
+    assert [row.finding for row in session.rows()].count(SLOW) == 1
+
+
+def test_a_failed_run_says_why(tmp_path):
+    checks = Checks()
+    checks.failure = OSError("the disk is gone")
+    session = checked(make_session(tmp_path, checks))
+    status = session.status()
+    assert not status.running
+    assert "the disk is gone" in status.error
+    notices = session.take_notices()
+    assert [notice.level for notice in notices] == [ERROR]
+    assert session.take_notices() == []  # each notice is given once
+
+
+def test_a_hard_refresh_asks_web_sites_afresh(tmp_path):
+    checks = Checks()
+    session = checked(make_session(tmp_path, checks))
+    checked(session, fresh=True)
+    assert checks.fresh == [False, True]
+
+
+def test_an_excerpt_shows_the_lines_around_a_finding(tmp_path):
+    session = checked(make_session(tmp_path))
+    excerpt = session.excerpt(BROKEN)
+    assert (excerpt.first, excerpt.line) == (1, 3)
+    assert excerpt.lines == ("one", "two", "the broken line", "four")
+    whole_file = Finding("links", Severity.INFO, "docs/A.md", None, "w")
+    assert session.excerpt(whole_file) is None
+
+
+# Fixing
+
+
+def test_fixing_changes_the_file_records_the_fix_and_checks_again(tmp_path):
+    checks = Checks()
+    session = checked(make_session(tmp_path, checks))
+    checks.links = []  # the next run no longer finds it
+    notice = session.fix(BROKEN.id)
+    assert notice.level != ERROR
+    assert session.wait(WAIT)
+    assert "the fixed line" in page(session.course_dir)
+    assert rows_of(session) == [("Broken link.", FIXED)]
+    assert session.still_reported(BROKEN) is False
+    again = checked(make_session(tmp_path, checks, course=session.course_dir))
+    assert rows_of(again) == [("Broken link.", FIXED)]  # the fix log is kept
+
+
+def test_a_fixed_finding_still_reported_says_so(tmp_path):
+    session = checked(make_session(tmp_path))
+    session.fix(BROKEN.id)
+    assert session.wait(WAIT)
+    assert session.still_reported(BROKEN) is True
+
+
+def test_a_fix_that_no_longer_applies_is_refused(tmp_path):
+    session = checked(make_session(tmp_path))
+    (session.course_dir / "docs" / "A.md").write_text("changed\n", encoding="utf-8")
+    notice = session.fix(BROKEN.id)
+    assert notice.level == ERROR
+    assert rows_of(session, FIXED) == []
+
+
+def test_undo_puts_the_text_back_and_reopens_the_finding(tmp_path):
+    session = checked(make_session(tmp_path))
+    session.fix(BROKEN.id)
+    assert session.wait(WAIT)
+    notice = session.undo(BROKEN.id)
+    assert notice.level != ERROR
+    assert session.wait(WAIT)
+    assert page(session.course_dir) == PAGE_A
+    assert rows_of(session) == [("Broken link.", OPEN)]
+
+
+def test_clearing_forgets_fixes_but_keeps_the_files(tmp_path):
+    checks = Checks([BROKEN, SECOND])
+    session = checked(make_session(tmp_path, checks))
+    session.fix(BROKEN.id)
+    assert session.wait(WAIT)
+    session.clear(BROKEN.id)
+    assert rows_of(session, FIXED) == []
+    assert "the fixed line" in page(session.course_dir)
+    session.fix(BROKEN.id)  # reported again, since the check still finds it
+    assert session.wait(WAIT)
+    session.clear_all()
+    assert rows_of(session, FIXED) == []
+
+
+def test_fixing_a_branch_fixes_what_it_can_and_keeps_a_report(tmp_path):
+    other = Finding(
+        "links", Severity.ERROR, "docs/B.md", 2, "Other.", Fix(2, "beta line", "b")
+    )
+    gone = Finding(
+        "links", Severity.ERROR, "docs/B.md", 1, "Gone.", Fix(1, "not there", "x")
+    )
+    checks = Checks([BROKEN, other, gone])
+    session = checked(make_session(tmp_path, checks))
+    key = ("check", LINKS_TITLE)
+    report = session.fix_all([BROKEN.id, other.id, gone.id], key)
+    assert (report.fixed, report.total) == (2, 3)
+    assert [finding for finding, _ in report.failures] == [gone]
+    assert session.wait(WAIT)
+    assert session.reports(key) == (report, None)
+    assert session.reports(("check", "another")) == (None, None)
+    assert len(checks.stops) == 2  # one check for the whole batch
+
+
+# Ignoring
+
+
+def test_ignoring_hides_a_finding_with_its_reason_until_unignored(tmp_path):
+    session = checked(make_session(tmp_path))
+    session.ignore(BROKEN.id, "on purpose")
+    [row] = session.rows()
+    assert row.state == IGNORED
+    assert row.ignore.reason == "on purpose"
+    again = checked(make_session(tmp_path, course=session.course_dir))
+    assert rows_of(again) == [("Broken link.", IGNORED)]  # the list is kept
+    again.unignore(BROKEN.id)
+    assert rows_of(again) == [("Broken link.", OPEN)]
+
+
+def test_fixed_and_unknown_findings_cannot_be_ignored_or_fixed(tmp_path):
+    checks = Checks()
+    session = checked(make_session(tmp_path, checks))
+    checks.links = []  # fixed for good: only the FIXED row is left
+    session.fix(BROKEN.id)
+    assert session.wait(WAIT)
+    assert session.ignore(BROKEN.id).level == ERROR  # only open findings
+    for action in (session.fix, session.undo, session.unignore, session.add_word):
+        assert action("nosuchfinding").level == ERROR
+
+
+# The course's dictionary
+
+
+def test_adding_a_word_writes_the_course_dictionary_and_checks_again(tmp_path):
+    checks = Checks([SCKIT])
+    session = checked(make_session(tmp_path, checks))
+    notice = session.add_word(SCKIT.id)
+    assert "sckit" in notice.text
+    assert session.wait(WAIT)
+    words = json.loads((session.course_dir / "cspell.json").read_text("utf-8"))
+    assert "sckit" in words["words"]
+    assert len(checks.stops) == 2
+
+
+def test_only_a_spelling_finding_has_a_word_to_add(tmp_path):
+    session = checked(make_session(tmp_path))
+    assert session.add_word(BROKEN.id).level == ERROR
+
+
+# Asking the AI
+
+
+def test_asking_the_ai_keeps_verdicts_and_the_fixes_they_decide(tmp_path):
+    chat = FakeChat({"sckit": "scikit", "Sonet": None})
+    session = checked(make_session(tmp_path, Checks([SCKIT, SONET]), chat))
+    assert all(session.can_ask(row) for row in session.rows())
+    notice = session.ask_ai([SCKIT.id, SONET.id], connection())
+    assert AI_MODEL in notice.text
+    assert session.wait(WAIT)
+    assert session.verdict(SCKIT).correction == "scikit"
+    assert session.verdict(SONET).kind == KEEP
+    fixes = {row.finding.message: row.finding.fix for row in session.rows()}
+    sckit_fix = fixes[SCKIT.message]
+    assert (sckit_fix.line, sckit_fix.before, sckit_fix.after) == (2, "sckit", "scikit")
+    assert fixes[SONET.message] is None
+    [report] = session.take_notices()
+    assert "2 of 2" in report.text
+    again = checked(make_session(tmp_path, Checks([SCKIT]), course=session.course_dir))
+    assert again.verdict(SCKIT).correction == "scikit"  # the verdicts are kept
+
+
+def test_asking_about_a_branch_keeps_a_report_for_it(tmp_path):
+    chat = FakeChat({"sckit": "scikit"})
+    session = checked(make_session(tmp_path, Checks([SCKIT, SONET]), chat))
+    key = ("check", "Spelling")
+    session.ask_ai([SCKIT.id, SONET.id], connection(), key)
+    assert session.wait(WAIT)
+    _, report = session.reports(key)
+    assert (report.answered, report.asked) == (1, 2)
+    assert report.tokens == 150
+
+
+def test_asking_shows_progress_and_can_be_stopped(tmp_path):
+    chat = GatedChat({"sckit": "scikit"})
+    session = checked(make_session(tmp_path, Checks([SCKIT]), chat))
+    session.ask_ai([SCKIT.id], connection())
+    wait_until(lambda: chat.calls == [] and session.status().asking is not None)
+    asking = session.status().asking
+    assert (asking.model, asking.total) == (AI_MODEL, 1)
+    assert session.stop()
+    assert session.status().asking.stopping
+    chat.gate.set()  # the request already sent is answered
+    assert session.wait(WAIT)
+    assert session.status().asking is None
+
+
+def test_a_failing_model_is_reported(tmp_path):
+    chat = FakeChat({}, failures=[AiError("No credit left.")])
+    session = checked(make_session(tmp_path, Checks([SCKIT]), chat))
+    session.ask_ai([SCKIT.id], connection())
+    assert session.wait(WAIT)
+    [notice] = session.take_notices()
+    assert notice.level == ERROR
+    assert "No credit left." in notice.text
+    assert session.verdict(SCKIT) is None
+
+
+def test_without_a_way_to_chat_the_ai_cannot_be_asked(tmp_path):
+    session = checked(make_session(tmp_path, Checks([SCKIT])))
+    assert not any(session.can_ask(row) for row in session.rows())
+    assert session.ask_ai([SCKIT.id], connection()).level == ERROR
+
+
+def test_only_open_spelling_errors_are_asked_about(tmp_path):
+    chat = FakeChat({})
+    session = checked(make_session(tmp_path, Checks([BROKEN, SCKIT]), chat))
+    asks = {row.finding.check: session.can_ask(row) for row in session.rows()}
+    assert asks == {"links": False, "spelling": True}
+    assert session.ask_ai([BROKEN.id], connection()) is None  # nothing to ask
+    assert session.estimate([SCKIT.id]).questions == 1
+
+
+def test_a_notice_is_a_sentence_with_a_level():
+    assert Notice("Done.").level != ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__]))
