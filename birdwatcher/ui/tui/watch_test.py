@@ -160,7 +160,12 @@ def test_stopping_keeps_the_finished_checks_and_says_what_was_not_checked(
         if how == "key":
             await pilot.press("x")
         else:
-            await pilot.click("#stop")
+            # The strip's text changes before STOP is laid out, and a click
+            # aimed at a widget with no region yet lands elsewhere, leaving the
+            # run (and wait_for_complete below) going forever.
+            stop = app.screen.query_one("#stop")
+            await wait_until(pilot, lambda: stop.region.area > 0)
+            assert await pilot.click("#stop"), "the click missed STOP"
         await app.workers.wait_for_complete()
         await pilot.pause()
         text = strip_text(app)
