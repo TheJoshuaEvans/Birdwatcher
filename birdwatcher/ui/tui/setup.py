@@ -113,8 +113,11 @@ class SetupScreen(Screen):
         start_demo (Callable[[bool], object] | None): Opens the demo course;
             with it, a TRY THE DEMO button calls it with False, and (when
             demo_ready) a REFRESH DEMO button with True, to download it again.
-            The app reports the download with show_demo_status.
+            The app reports the download with show_demo_status and, once the
+            demo is ready, calls choose with its folder.
         demo_ready (bool): Whether the demo has been downloaded before.
+        demo_folder (Path | None): The demo's folder; in the recent list it
+            is labelled DEMO rather than shown by its path.
         ai_provider (str): The provider to select on AI MODEL at first.
         ai_model (str): The model to fill in at first.
         ai_url (str): The custom provider's address to fill in at first.
@@ -161,6 +164,7 @@ class SetupScreen(Screen):
         reset=None,
         start_demo=None,
         demo_ready=False,
+        demo_folder=None,
         ai_provider=DEFAULT_PROVIDER,
         ai_model=PROVIDERS[DEFAULT_PROVIDER].default_model,
         ai_url="",
@@ -184,6 +188,7 @@ class SetupScreen(Screen):
         self._reset = reset
         self._start_demo = start_demo
         self._demo_ready = demo_ready
+        self._demo_folder = demo_folder
         self._themes = tuple(themes)
         self._theme = theme if theme in self._themes else THEME_AUTO
         self._preview_theme = preview_theme or (lambda setting: None)
@@ -220,7 +225,7 @@ class SetupScreen(Screen):
             recent_label = Static("RECENT COURSES", classes="setup-section")
             recent = OptionList(
                 *(
-                    Option(_recent_prompt(folder), id=str(index))
+                    Option(_recent_prompt(folder, self._demo_folder), id=str(index))
                     for index, folder in enumerate(self._recent)
                 ),
                 id="recent",
@@ -284,6 +289,17 @@ class SetupScreen(Screen):
         status = self.query_one("#demo-status", Static)
         status.update(Text(text, style="bold red" if problem else ""))
         status.display = True
+
+    def choose(self, course_dir):
+        """
+        Close the page as SAVE does, with this course folder and everything
+        else as chosen on the page (both tabs).
+
+        Args:
+            course_dir (Path): The course folder; if it cannot be used, the
+                page stays open and shows why.
+        """
+        self._choose(course_dir)
 
     def on_mount(self):
         self.query_one("#setup").border_title = Content("[ COURSE FOLDER ]")
@@ -427,7 +443,11 @@ class SetupScreen(Screen):
         self.query_one("#setup-error", Static).update(Text(problem))
 
 
-def _recent_prompt(folder):
+def _recent_prompt(folder, demo_folder):
+    if demo_folder is not None and folder.resolve() == demo_folder.resolve():
+        prompt = Text(f"DEMO · {folder.name}", style="bold")
+        prompt.append("   Birdwatcher's copy", style="dim")
+        return prompt
     prompt = Text(folder.name or str(folder), style="bold")
     prompt.append(f"   {folder}", style="dim")
     return prompt

@@ -69,7 +69,7 @@ from birdwatcher.ui.system import (
 DARK_THEME, LIGHT_THEME = "textual-dark", "textual-light"  # for THEME_AUTO
 _log = logging.getLogger(__name__)
 from birdwatcher.ui.tui.findings import FindingsScreen
-from birdwatcher.ui.tui.setup import SetupScreen
+from birdwatcher.ui.tui.setup import SetupChoice, SetupScreen
 
 
 def check_with_every_check(
@@ -195,10 +195,11 @@ class BirdwatcherApp(App):
             system.system_prefers_dark.
         demo (DemoCourse | None): The demo course the setup page offers (TRY
             THE DEMO, and REFRESH DEMO once downloaded); None means a
-            core.demo.DemoCourse in Birdwatcher's cache folder. The demo opens
-            like a course with DEMO in the title, but is never saved as the
-            course or added to the recent list; choosing a course on the
-            setup page leaves it.
+            core.demo.DemoCourse in Birdwatcher's cache folder. Once
+            downloaded, the demo's folder is chosen as SAVE would choose it,
+            with everything else on the setup page: it is saved as the course
+            and goes to the front of the recent list (labelled DEMO there).
+            While the demo's folder is the course, the title says DEMO.
         keys (KeyStore | None): Where API keys are saved; None means
             system.system_key_store() (the system keyring). RESET SETTINGS
             forgets every provider's saved key.
@@ -244,7 +245,6 @@ class BirdwatcherApp(App):
         self._fetch_models = fetch_models
         self._prefers_dark = prefers_dark
         self._demo = demo or DemoCourse(user_cache_dir("birdwatcher", appauthor=False))
-        self._in_demo = False
         self._own_theme = None  # the theme this app last set itself
         self._ignore_path = (
             Path(config_path).with_name(IGNORE_FILE)
@@ -316,12 +316,8 @@ class BirdwatcherApp(App):
             self._show_findings(config.course_dir)
 
     def action_open_setup(self):
-        """Open the setup page, filled in with the current course folder (in
-        the demo, the saved course, if any: the demo is not a course)."""
-        if self._in_demo:
-            current = self._config.course_dir if self._config else None
-        else:
-            current = self._findings.course_dir if self._findings else None
+        """Open the setup page, filled in with the current course folder."""
+        current = self._findings.course_dir if self._findings else None
         self.push_screen(self._setup(current, None, True), self._course_chosen)
 
     def _setup(self, course_dir, problem, can_cancel):
@@ -342,6 +338,7 @@ class BirdwatcherApp(App):
             reset=self._reset_everything,
             start_demo=self._start_demo,
             demo_ready=self._demo.ready(),
+            demo_folder=self._demo.folder,
             ai_provider=settings.ai_provider,
             ai_model=settings.ai_model,
             ai_url=settings.ai_url,
@@ -383,12 +380,25 @@ class BirdwatcherApp(App):
             self.screen.show_demo_status(text, problem)
 
     def _enter_demo(self, folder):
-        """Leave the setup page for the demo course, without saving it."""
+        """Choose the demo's folder as the course, with the setup page's
+        settings (the saved ones if the page was closed during the download)."""
         if isinstance(self.screen, SetupScreen):
-            self.pop_screen()  # its result callback is not called
-        self._in_demo = True
-        self.title = self.DEMO_TITLE
-        self._show_findings(folder)
+            self.screen.choose(folder)  # the page's result goes to _course_chosen
+            return
+        settings = self._config or Config(course_dir=folder)
+        self._course_chosen(
+            SetupChoice(
+                folder,
+                settings.editor,
+                settings.theme,
+                ai_provider=settings.ai_provider,
+                ai_model=settings.ai_model,
+                ai_url=settings.ai_url,
+            )
+        )
+
+    def _is_demo(self, course_dir):
+        return Path(course_dir).resolve() == self._demo.folder.resolve()
 
     def _reset_everything(self):
         """Forget everything saved (settings, fix log, ignores, link cache,
@@ -409,7 +419,6 @@ class BirdwatcherApp(App):
         for provider_id in PROVIDERS:
             self._keys.delete(provider_id)
         self._demo.forget()
-        self._in_demo = False
         self.title = self.TITLE
         self._config = None
         self._findings = None
@@ -425,8 +434,6 @@ class BirdwatcherApp(App):
                 THEME_AUTO if self._config is None else self._config.theme
             )
             return
-        self._in_demo = False
-        self.title = self.TITLE
         base = self._config or Config(course_dir=choice.course_dir, recent=())
         chosen = replace(
             base,
@@ -461,14 +468,10 @@ class BirdwatcherApp(App):
         self.theme = name
 
     def _save_split(self, percent):
-        if self._config is None:  # the demo, before any course was saved
-            return
         self._config = replace(self._config, split=percent)
         save_config(self._config_path, self._config)
 
     def _save_severities(self, severities):
-        if self._config is None:
-            return
         if severities != self._config.shown_severities:
             self._config = replace(self._config, shown_severities=frozenset(severities))
             save_config(self._config_path, self._config)
@@ -508,9 +511,9 @@ class BirdwatcherApp(App):
             raise AiError(f"{error} (Setup, s: the AI MODEL tab)") from error
 
     def _show_findings(self, course_dir):
+        self.title = self.DEMO_TITLE if self._is_demo(course_dir) else self.TITLE
         if self._findings is None:
-            # In the demo before any course was saved, the defaults apply.
-            settings = self._config or Config(course_dir=course_dir)
+            settings = self._config
             self._findings = FindingsScreen(
                 course_dir,
                 self._check,

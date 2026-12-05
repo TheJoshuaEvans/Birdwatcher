@@ -14,6 +14,7 @@ from birdwatcher.core.ai import CUSTOM, GEMINI, OPENROUTER, AiError, ModelInfo, 
 from birdwatcher.core.config import Config, load_config, save_config
 from birdwatcher.ui.tui.app_test import (
     FakeChecker,
+    FakeDemo,
     drive,
     is_visible,
     make_app,
@@ -450,6 +451,32 @@ def test_saving_from_the_ai_tab_without_a_course_shows_the_course_tab(tmp_path):
         assert on_setup(app)
         assert is_visible(app, "#setup")
         assert "path" in text(app, "#setup-error")
+
+    drive(app, steps)
+
+
+def test_trying_the_demo_saves_the_ai_settings_chosen_on_the_page(tmp_path):
+    demo = FakeDemo(tmp_path / "cache")
+    app, config_path = make_app(tmp_path, FakeChecker(), demo=demo)  # first run
+
+    async def steps(app, pilot):
+        await open_ai_tab(app, pilot)
+        await pilot.click(f"#provider-{CUSTOM}")
+        await settle(app, pilot)
+        app.screen.query_one("#ai-url", Input).value = "http://localhost:1234/v1"
+        app.screen.query_one("#ai-model", Input).value = "qwen3:8b"
+        await pilot.click("#tab-course")
+        await settle(app, pilot)
+        await pilot.click("#try-demo")
+        await settle(app, pilot)
+        assert not on_setup(app)
+        saved = load_config(config_path)
+        assert (saved.ai_provider, saved.ai_model, saved.ai_url) == (
+            CUSTOM,
+            "qwen3:8b",
+            "http://localhost:1234/v1",
+        )
+        assert saved.course_dir == demo.folder
 
     drive(app, steps)
 

@@ -432,7 +432,7 @@ def test_no_folder_picker_is_explained_on_the_page(tmp_path):
     drive(app, steps)
 
 
-def test_the_demo_downloads_the_course_and_opens_it_without_saving_it(tmp_path):
+def test_the_demo_downloads_the_course_and_saves_it_as_the_course(tmp_path):
     demo = FakeDemo(tmp_path / "cache")
     app, config_path = make_app(tmp_path, FakeChecker([FIRST]), demo=demo)
 
@@ -444,9 +444,37 @@ def test_the_demo_downloads_the_course_and_opens_it_without_saving_it(tmp_path):
         assert not on_setup(app)
         assert "DEMO" in app.title
         assert FIRST.message in panel_text(app)
-        assert not config_path.exists()  # the demo is not a saved course
+        config = load_config(config_path)
+        assert config.course_dir == demo.folder
+        assert config.recent == (demo.folder,)
 
     drive(app, steps)
+
+
+def test_the_saved_demo_opens_again_on_the_next_start(tmp_path):
+    demo = FakeDemo(tmp_path / "cache", ready=True)
+    app, config_path = make_app(tmp_path, FakeChecker([FIRST]), demo=demo)
+    save_config(config_path, Config(course_dir=demo.folder, recent=(demo.folder,)))
+
+    async def steps(app, pilot):
+        assert not on_setup(app)
+        assert "DEMO" in app.title
+        assert FIRST.message in panel_text(app)
+
+    drive(app, steps)
+
+
+def test_settings_changed_in_the_demo_are_saved(tmp_path):
+    demo = FakeDemo(tmp_path / "cache", ready=True)
+    app, config_path = make_app(tmp_path, FakeChecker([FIRST, SECOND]), demo=demo)
+
+    async def steps(app, pilot):
+        await pilot.click("#try-demo")
+        await settle(app, pilot)
+        await press(app, pilot, "2")  # hide warnings
+
+    drive(app, steps)
+    assert load_config(config_path).shown_severities == {Severity.ERROR}
 
 
 def test_a_downloaded_demo_opens_at_once_and_can_be_refreshed(tmp_path):
@@ -491,12 +519,35 @@ def test_choosing_a_real_course_leaves_the_demo(tmp_path):
         await pilot.click("#try-demo")
         await settle(app, pilot)
         await press(app, pilot, "s")
-        assert typed_path(app) == ""  # the demo's folder is not offered as a course
+        assert typed_path(app) == str(demo.folder)
         await enter_folder(app, pilot, course)
         assert "DEMO" not in app.title
         config = load_config(config_path)
         assert config.course_dir == course
-        assert demo.folder not in config.recent
+        assert config.recent == (course, demo.folder)
+
+    drive(app, steps)
+
+
+def test_the_recent_list_names_the_demo_and_picking_it_opens_the_demo(tmp_path):
+    course = make_course(tmp_path / "course")
+    demo = FakeDemo(tmp_path / "cache", ready=True)
+    app, config_path = make_app(tmp_path, FakeChecker([FIRST]), demo=demo)
+    save_config(config_path, Config(course_dir=course, recent=(course, demo.folder)))
+
+    async def steps(app, pilot):
+        await press(app, pilot, "s")
+        recent = app.screen.query_one("#recent", OptionList)
+        label = render_text(recent.get_option_at_index(1).prompt)
+        assert "DEMO" in label
+        assert str(demo.folder) not in label  # not the cache path
+        assert "DEMO" not in render_text(recent.get_option_at_index(0).prompt)
+        recent.focus()
+        recent.highlighted = 1
+        await press(app, pilot, "enter")
+        assert not on_setup(app)
+        assert "DEMO" in app.title
+        assert load_config(config_path).course_dir == demo.folder
 
     drive(app, steps)
 
