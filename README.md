@@ -12,7 +12,7 @@ A course's site is published by GitHub Pages either from its `docs/` folder (CS 
 
 Some of the courses already check that their links resolve, using [lychee](https://lychee.cli.rs/) in GitHub Actions. Birdwatcher checks links too, inside the site and out, in every course, and looks for what a link checker can't see: links to sections that don't exist, files left over from renumbering, accessibility problems, spelling, and code that breaks the course's own style rules.
 
-**Status:** all ten checks below work, with fixing, ignoring, filtering and a demo mode, and an AI model can judge the spelling errors the dictionary cannot settle (see [Asking the AI](#asking-the-ai)). Version [`v0.1.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.1.0) is the CS 212 Lab 6 submission; [`v0.2.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.2.0) is the Lab 7 beta. Birdwatcher grows into the term project, which adds simulated students.
+**Status:** all ten checks below work, with fixing, ignoring, filtering and a demo mode, and an AI model can judge the spelling errors the dictionary cannot settle (see [Asking the AI](#asking-the-ai)). Version [`v0.1.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.1.0) is the CS 212 Lab 6 submission; [`v0.2.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.2.0) is the Lab 7 beta, and [`v0.2.1`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.2.1) the Lab 7 production version, with the changes from its code review. Birdwatcher grows into the term project, which adds simulated students.
 
 ## Running Birdwatcher
 
@@ -22,7 +22,7 @@ With [uv](https://docs.astral.sh/uv/) installed, one command runs Birdwatcher st
 uvx --from git+https://github.com/TheJoshuaEvans/Birdwatcher birdwatcher
 ```
 
-Add `@` and a tag, branch or commit to run that version instead of the latest, for example `...Birdwatcher@v0.2.0` (the Lab 7 beta), `...Birdwatcher@v0.1.0` (the Lab 6 submission) or `...Birdwatcher@main`. Anything after `birdwatcher` is passed on, so `... birdwatcher check --list-checks` works too. To keep it installed as a `birdwatcher` command, use `uv tool install git+https://github.com/TheJoshuaEvans/Birdwatcher`.
+Add `@` and a tag, branch or commit to run that version instead of the latest, for example `...Birdwatcher@v0.2.1` (the Lab 7 production version), `...Birdwatcher@v0.1.0` (the Lab 6 submission) or `...Birdwatcher@main`. Anything after `birdwatcher` is passed on, so `... birdwatcher check --list-checks` works too. To keep it installed as a `birdwatcher` command, use `uv tool install git+https://github.com/TheJoshuaEvans/Birdwatcher`.
 
 ## Setup for development
 
