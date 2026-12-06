@@ -890,7 +890,8 @@ body.resizing-tree { cursor: col-resize; user-select: none; }
 .note:hover { border-color: var(--accent); border-left-color: var(--tone, var(--accent)); }
 /* The note the arrows are on. */
 .note.current { outline: 2px solid var(--accent); outline-offset: 2px; }
-.note-head { display: flex; gap: 8px; align-items: center; }
+.note-head { display: flex; gap: 8px; align-items: center; overflow-wrap: normal; }
+.note-head .badge, .note-head .push { flex-shrink: 0; white-space: nowrap; }
 .note .line {
   font-family: var(--mono);
   font-size: 0.78rem;
