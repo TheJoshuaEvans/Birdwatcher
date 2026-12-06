@@ -315,6 +315,26 @@ def test_a_file_opens_in_the_editor_from_its_header(tmp_path):
     assert 'class="notice error"' in html(response)
 
 
+# The filters, in the top bar
+
+
+def test_the_filters_sit_in_the_top_bar_on_files(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND])
+    page = html(client.get("/files/"))
+    topbar = re.search(r'<header class="topbar">.*?</header>', page, re.DOTALL).group(0)
+    assert 'id="filter-chips"' in topbar and "Errors" in text_of(topbar)
+    assert page.count('id="filter-chips"') == 1
+    home = html(client.get("/"))
+    assert 'id="filter-chips"' not in home  # nothing on Home for them to filter
+
+
+def test_the_reader_brings_the_filters_counts_up_to_date(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND])
+    part = html(client.get("/files/reader/", {"page": "docs/A.md"}))
+    assert re.search(r'<form [^>]*id="filter-chips"[^>]*hx-swap-oob="true"', part)
+    assert "Errors 1" in text_of(part)
+
+
 # Where Files opens
 
 
@@ -398,7 +418,9 @@ def test_the_reader_part_holds_the_file_and_not_the_tree(tmp_path):
     client, _, _, _ = with_files(tmp_path, [BROKEN, SCRIPT])
     part = html(client.get("/files/reader/", {"page": "docs/js/app.js"}))
     assert "Odd word: retuns." in part
-    assert 'id="course-tree"' not in part and "data-page=" not in part
+    assert 'id="course-tree"' not in part
+    # It names the file it shows (app.js reads it: what refreshes, what to keep).
+    assert re.findall(r'data-page="([^"]*)"', part) == ["docs/js/app.js"]
 
 
 def test_every_folders_name_opens_its_view_and_unfolds_it(tmp_path):

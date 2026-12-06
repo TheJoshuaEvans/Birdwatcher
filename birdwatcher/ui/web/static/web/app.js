@@ -258,6 +258,7 @@ function countNotes() {
 }
 
 function stepNote(by) {
+  if (readerLoading) return; // the next file is on its way: wait for it
   const total = readerNotes().length;
   const to = noteAt < 0 && by > 0 ? 0 : noteAt + by;
   if (to >= 0 && to < total) {
@@ -345,7 +346,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
 // load the whole page (they open that course).
 
 function shownPage() {
-  return document.querySelector("#reader input[name=page]")?.value || "";
+  return document.getElementById("note-neighbours")?.dataset.page || "";
 }
 
 function markCurrent(page) {
@@ -364,15 +365,21 @@ function markCurrent(page) {
   }
 }
 
+let readerLoading = false; // a file is being fetched into the reader
+
 function showInReader(address) {
   const reader = document.getElementById("reader");
   noteAt = -1; // another file: no note is current until one is chosen
+  readerLoading = true;
   return htmx
     .ajax("GET", `/files/reader/${address.search}`, { source: document.body, target: reader, swap: "innerHTML" })
     .then(() => {
       reader.scrollTop = 0;
       reader.dataset.line = address.searchParams.get("line") || "";
       landOnLine();
+    })
+    .finally(() => {
+      readerLoading = false;
     });
 }
 
@@ -406,7 +413,11 @@ document.addEventListener("htmx:configRequest", (event) => {
 
 // Changing a filter chip on Files shows the file again with the new filters.
 document.addEventListener("change", (event) => {
-  event.target.closest("form[data-autosubmit]")?.submit();
+  const form = event.target.closest("form[data-autosubmit]");
+  if (!form) return;
+  // The filters sit in the top bar: keep the file the reader shows now.
+  if (form.elements.page && shownPage()) form.elements.page.value = shownPage();
+  form.submit();
 });
 
 document.addEventListener("mouseover", (event) => {

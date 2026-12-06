@@ -1,6 +1,7 @@
 {% extends "web/base.html" %}
 {% block title %}{{ page_name|default:"Files" }} · Birdwatcher{% endblock %}
 {% block content_class %}fill{% endblock %}
+{% block topbar_tools %}{% include "web/_chips.html" %}{% endblock %}
 {% block scripts %}{% load static %}<script src="{% static 'web/mermaid.min.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="pages-view"{% if tree_width %} style="--tree-width: {{ tree_width }}px"{% endif %}>

@@ -48,18 +48,9 @@
     </form>
   </dialog>
   {% endif %}
-  <form class="chips" method="get" action="/files/" data-autosubmit aria-label="Show">
-    <input type="hidden" name="page" value="{{ page }}">
-    <input type="hidden" name="filters" value="1">
-    {% for chip in chips %}
-    <label class="chip {{ chip.value }}"><input type="checkbox" name="sev" value="{{ chip.value }}"{% if chip.checked %} checked{% endif %}> {{ chip.name }} <span class="chip-count">{{ chip.count }}</span></label>
-    {% endfor %}
-    <label class="chip fixed"><input type="checkbox" name="fixed" value="1"{% if filters.show_fixed %} checked{% endif %}> Fixed <span class="chip-count">{{ fixed_count }}</span></label>
-    <label class="chip ignored"><input type="checkbox" name="ignored" value="1"{% if filters.show_ignored %} checked{% endif %}> Ignored <span class="chip-count">{{ ignored_count }}</span></label>
-  </form>
 </header>
 <div class="reader-body">
-  <div id="note-neighbours" data-previous="{{ neighbours.0 }}" data-next="{{ neighbours.1 }}" hidden></div>
+  <div id="note-neighbours" data-previous="{{ neighbours.0 }}" data-next="{{ neighbours.1 }}" data-page="{{ page }}" hidden></div>
   {% if rows is None %}
   <div class="notes-only">
     {% if missing %}<p class="empty">That file is not in the course (it may have been moved or deleted).</p>
@@ -77,3 +68,4 @@
   {% endif %}
 </div>
 {% endif %}
+{% if chips_oob %}{% include "web/_chips.html" with oob=True %}{% endif %}

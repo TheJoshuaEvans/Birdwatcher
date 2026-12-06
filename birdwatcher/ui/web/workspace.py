@@ -781,4 +781,7 @@ def reader(request):
     state = app_state()
     if state.session is None:
         return _no_course()
-    return render(request, "web/_reader.html", _reader_context(state, request.GET))
+    context = _reader_context(state, request.GET)
+    # The filters sit in the top bar: their counts come along, out of band.
+    context["chips_oob"] = True
+    return render(request, "web/_reader.html", context)
