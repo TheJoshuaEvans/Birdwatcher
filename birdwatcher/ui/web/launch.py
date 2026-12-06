@@ -19,7 +19,7 @@ from birdwatcher.ui.system import (
     show_in_file_browser,
     system_key_store,
 )
-from birdwatcher.ui.web.server import DEFAULT_PORT, serve
+from birdwatcher.ui.web.server import DEFAULT_PORT, serve, serve_dev
 
 
 def desktop_state(config_path):
@@ -47,13 +47,23 @@ def desktop_state(config_path):
     return state
 
 
-def run_web(config_path, port=DEFAULT_PORT, open_browser=True):
+def run_web(config_path, port=DEFAULT_PORT, open_browser=True, dev=False):
     """
-    Run the web app on this computer until Ctrl+C (see server.serve).
+    Run the web app on this computer until Ctrl+C (see server.serve), or as
+    developer mode's serving process (see server.serve_dev), which never
+    opens the browser: its watcher does.
 
     Args:
         config_path (Path): The settings file.
-        port (int): The port to try first.
+        port (int): The port to try first (the only one in developer mode).
         open_browser (bool): Whether to open the page in the browser.
+        dev (bool): Serve as developer mode's serving process.
+
+    Returns:
+        int: The process's exit status (server.RESTART_STATUS when developer
+            mode should start a new serving process).
     """
+    if dev:
+        return serve_dev(lambda: desktop_state(config_path), port=port)
     serve(desktop_state(config_path), port=port, open_browser=open_browser)
+    return 0

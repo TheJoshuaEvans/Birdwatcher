@@ -200,6 +200,7 @@ Checks produce findings as plain data: the check, the severity, the file and lin
 | `uv run ruff format` | Formats the code. |
 | `uv run python tools/update_word_lists.py` | Refreshes the built-in spelling word lists from Code Spell Checker's dictionaries on npm. |
 | `uv run python -m birdwatcher` | Runs Birdwatcher from the source, the same as `uv run birdwatcher`. |
+| `uv run birdwatcher --dev` | Runs the web app in developer mode, on port 8212 only: it restarts when a Python file changes (a few seconds), and open pages reload themselves when a template, a static file or the server changes. Django's error pages show tracebacks. The activity log names each changed file. |
 | `$env:TEXTUAL_DEBUG = "1"; uv run birdwatcher` | Runs the app in Textual's debug mode, which reloads `birdwatcher.tcss` whenever it is saved (PowerShell; in bash, `TEXTUAL_DEBUG=1 uv run birdwatcher`). Debug mode also logs every key and mouse event to `keys.log` in the current folder; it is git-ignored. |
 
 ### Project layout

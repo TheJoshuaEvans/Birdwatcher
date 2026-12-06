@@ -3,6 +3,8 @@ Command line: open the web app, or check once and print a summary.
 
     birdwatcher                 start the web app and open it in the browser
     birdwatcher --no-browser    start it and only print where it is
+    birdwatcher --dev           start it in developer mode (restarts and reloads
+                                pages when Birdwatcher's files change)
     birdwatcher tui             open the console app (see birdwatcher.ui.tui.app)
     birdwatcher check           check once and print a summary, for scripts
     birdwatcher check --verbose also print progress and every finding
@@ -12,6 +14,7 @@ Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 
 import argparse
 import logging
+import os
 import platform
 from functools import partial
 from importlib.metadata import PackageNotFoundError, version
@@ -29,7 +32,7 @@ from birdwatcher.core.web import LINK_CACHE_FILE, look_up_links
 from birdwatcher.ui.console import print_event, print_findings, print_summary
 from birdwatcher.ui.tui.app import BirdwatcherApp
 from birdwatcher.ui.web.launch import run_web
-from birdwatcher.ui.web.server import DEFAULT_PORT
+from birdwatcher.ui.web.server import DEFAULT_PORT, is_serving_process, watch_dev
 
 EXIT_OK = 0
 EXIT_FAILED = 2  # no usable course folder (argparse also uses 2 for bad usage)
@@ -39,15 +42,26 @@ TUI_COMMAND = "tui"
 _log = logging.getLogger(__name__)
 
 
-def main(argv=None, *, config_path=None, console=None, run_app=None, serve_web=None):
+def main(
+    argv=None,
+    *,
+    config_path=None,
+    console=None,
+    run_app=None,
+    serve_web=None,
+    watch_web=None,
+    environ=None,
+):
     """
     Run Birdwatcher with command-line arguments.
 
     Without a command, starts the web app (which starts on its setup page
     when no course folder is saved yet), prints where it is and opens it in
     the browser; --port PORT chooses the port to try first, --no-browser only
-    prints the address. `tui` opens the console app instead. `check` checks
-    the course once and prints a summary.
+    prints the address. --dev runs it in developer mode (server.watch_dev):
+    this process watches, and serving processes it starts (this command
+    again, marked in their environment) serve the web app. `tui` opens the
+    console app instead. `check` checks the course once and prints a summary.
 
     Options for `check`: --course-dir DIR (the course to check instead of the
     saved one), --check ID (repeatable; default: all checks), --list-checks
@@ -63,21 +77,33 @@ def main(argv=None, *, config_path=None, console=None, run_app=None, serve_web=N
             new console on standard output.
         run_app (Callable[[BirdwatcherApp], object] | None): Runs the console
             app until it is closed; None means BirdwatcherApp.run.
-        serve_web (Callable[[Path, int, bool], object] | None): Runs the web app
-            until it is stopped, given the settings file, the port and whether
-            to open the browser; None means ui.web.launch.run_web.
+        serve_web (Callable[[Path, int, bool, bool], int | None] | None): Runs
+            the web app until it is stopped, given the settings file, the
+            port, whether to open the browser and developer mode, and returns
+            the exit status (None means EXIT_OK); None means
+            ui.web.launch.run_web.
+        watch_web (Callable[[int, bool], int] | None): Runs developer mode's
+            watcher, given the port and whether to open the browser, and
+            returns the exit status; None means ui.web.server.watch_dev.
+        environ (Mapping[str, str] | None): This process's environment, which
+            tells a serving process from the watcher; None means os.environ.
 
-    Every command writes the activity log (core.log.LOG_FILE, next to the
-    settings) while it runs, starting with the version, Python and system,
-    and stops writing it before returning.
+    Every command but developer mode's watcher writes the activity log
+    (core.log.LOG_FILE, next to the settings) while it runs, starting with
+    the version, Python and system, and stops writing it before returning.
 
     Returns:
         int: EXIT_OK after the app stops, or after `check` finishes whatever
             it found; EXIT_FAILED if `check` has no usable course folder (none
-            saved and none given, or the folder cannot be used). Invalid
+            saved and none given, or the folder cannot be used); the web
+            app's or the watcher's status in developer mode. Invalid
             arguments exit through argparse (status 2).
     """
     args = _parser().parse_args(argv)
+    environ = os.environ if environ is None else environ
+    if args.dev and args.command is None and not is_serving_process(environ):
+        watch_web = watch_web or watch_dev
+        return watch_web(args.port, not args.no_browser)
     config_path = Path(config_path or default_config_path())
     handler = start_logging(config_path.with_name(LOG_FILE))
     try:
@@ -96,8 +122,8 @@ def main(argv=None, *, config_path=None, console=None, run_app=None, serve_web=N
             status = EXIT_OK
         else:
             serve_web = serve_web or run_web
-            serve_web(config_path, args.port, not args.no_browser)
-            status = EXIT_OK
+            status = serve_web(config_path, args.port, not args.no_browser, args.dev)
+            status = EXIT_OK if status is None else status
         _log.info("Birdwatcher finished (exit status %d)", status)
         return status
     except BaseException:
@@ -167,6 +193,12 @@ def _parser():
         "--no-browser",
         action="store_true",
         help="print the web app's address without opening the browser",
+    )
+    parser.add_argument(
+        "--dev",
+        action="store_true",
+        help="developer mode: restart when Birdwatcher's Python changes and "
+        "reload open pages when its files change (on a fixed port)",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
     commands.add_parser(

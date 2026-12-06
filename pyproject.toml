@@ -36,6 +36,7 @@ module-root = ""
 
 [dependency-groups]
 dev = [
+    "django-browser-reload>=1.21.0",
     "pytest>=9.2.0",
 ]
 

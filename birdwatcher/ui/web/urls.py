@@ -4,9 +4,11 @@ The web app's addresses.
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
-from django.urls import path
+from django.apps import apps
+from django.urls import include, path
 
 from birdwatcher.ui.web import ai_views, findings, views, workspace
+from birdwatcher.ui.web.site import BROWSER_RELOAD_APP
 
 urlpatterns = [
     path("", workspace.home, name="home"),
@@ -47,3 +49,8 @@ urlpatterns = [
     path("setup/ai/chat/clear/", ai_views.clear_chat, name="ai-chat-clear"),
     path("health/", views.health, name="health"),
 ]
+
+if apps.is_installed(BROWSER_RELOAD_APP):  # developer mode: see site.django_settings
+    urlpatterns.append(
+        path("__reload__/", include(f"{BROWSER_RELOAD_APP}.urls")),
+    )

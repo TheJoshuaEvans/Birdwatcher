@@ -18,7 +18,11 @@ from birdwatcher.core.config import Config, save_config
 from birdwatcher.core.log import LOG_FILE
 from birdwatcher.ui.tui.app import BirdwatcherApp
 from birdwatcher.ui.tui.tree import FindingsTree
-from birdwatcher.ui.web.server import DEFAULT_PORT
+from birdwatcher.ui.web.server import (
+    DEFAULT_PORT,
+    RESTART_STATUS,
+    serving_process_environ,
+)
 
 # A complete page apart from one broken section link, so that link is its only finding.
 BROKEN_PAGE = (
@@ -33,22 +37,44 @@ def make_course(folder):
     return folder
 
 
-def run(tmp_path, *args, course=None, webs=None):
+def run(
+    tmp_path,
+    *args,
+    course=None,
+    webs=None,
+    watches=None,
+    environ=None,
+    web_status=None,
+):
     """Run main with a config naming `course` (none when course is None), a
-    captured console, and recorded launches of the console app and (into
-    `webs`, as (config_path, port, open_browser)) the web app."""
+    captured console, `environ` (default: empty), and recorded launches of the
+    console app, (into `webs`, as (config_path, port, open_browser, dev)) the
+    web app, which ends with `web_status`, and (into `watches`, as (port,
+    open_browser)) developer mode's watcher, which ends with 0."""
     config_path = tmp_path / "settings" / "config.json"
     if course is not None:
         save_config(config_path, Config(course_dir=course))
     buffer = io.StringIO()
     apps = []
     webs = [] if webs is None else webs
+    watches = [] if watches is None else watches
+
+    def serve_web(*launch):
+        webs.append(launch)
+        return web_status
+
+    def watch_web(*launch):
+        watches.append(launch)
+        return EXIT_OK
+
     status = main(
         list(args),
         config_path=config_path,
         console=Console(file=buffer, width=160, color_system=None),
         run_app=apps.append,
-        serve_web=lambda *launch: webs.append(launch),
+        serve_web=serve_web,
+        watch_web=watch_web,
+        environ={} if environ is None else environ,
     )
     return status, buffer.getvalue(), apps
 
@@ -57,14 +83,43 @@ def test_no_command_starts_the_web_app_and_opens_the_browser(tmp_path):
     webs = []
     status, _, apps = run(tmp_path, webs=webs)
     assert status == EXIT_OK
-    assert webs == [(tmp_path / "settings" / "config.json", DEFAULT_PORT, True)]
+    assert webs == [(tmp_path / "settings" / "config.json", DEFAULT_PORT, True, False)]
     assert apps == []
 
 
 def test_the_web_apps_port_and_browser_can_be_chosen(tmp_path):
     webs = []
     run(tmp_path, "--port", "9000", "--no-browser", webs=webs)
-    assert webs == [(tmp_path / "settings" / "config.json", 9000, False)]
+    assert webs == [(tmp_path / "settings" / "config.json", 9000, False, False)]
+
+
+def test_dev_mode_starts_its_watcher_which_writes_no_log(tmp_path):
+    webs, watches = [], []
+    status, _, _ = run(tmp_path, "--dev", "--port", "9000", webs=webs, watches=watches)
+    assert status == EXIT_OK
+    assert watches == [(9000, True)]
+    assert webs == []
+    # The serving processes write the log; on Windows a second writer would
+    # keep them from rotating or deleting it.
+    assert not (tmp_path / "settings" / LOG_FILE).exists()
+
+
+def test_dev_modes_serving_process_serves_in_dev_mode_and_ends_with_its_status(
+    tmp_path,
+):
+    webs, watches = [], []
+    status, _, _ = run(
+        tmp_path,
+        "--dev",
+        webs=webs,
+        watches=watches,
+        environ=serving_process_environ({}),
+        web_status=RESTART_STATUS,
+    )
+    assert status == RESTART_STATUS
+    assert webs == [(tmp_path / "settings" / "config.json", DEFAULT_PORT, True, True)]
+    assert watches == []
+    assert (tmp_path / "settings" / LOG_FILE).exists()
 
 
 def test_tui_opens_the_console_app_on_the_saved_course(tmp_path):
