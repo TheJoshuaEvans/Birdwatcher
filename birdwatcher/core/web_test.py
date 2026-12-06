@@ -16,7 +16,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from birdwatcher.core.check import CheckStopped
-from birdwatcher.core.web import LinkStatus, fetch_status, look_up_links
+from birdwatcher.core.web import (
+    FAILURE_MAX_AGE,
+    LinkStatus,
+    fetch_status,
+    look_up_links,
+)
 
 # path: (status, Location header or None)
 ROUTES = {
@@ -202,17 +207,37 @@ def test_moves_are_cached_with_their_answer(tmp_path):
 
 
 @pytest.mark.parametrize("failure", [DOWN, LinkStatus(502)], ids=["no-answer", "5xx"])
-def test_failures_and_server_errors_are_not_cached(tmp_path, failure):
+def test_failures_and_server_errors_are_kept_for_a_shorter_time(tmp_path, failure):
     cache = tmp_path / "links.json"
     url = "https://a.example/1"
     look_up_links(
         [url], fetch=FakeFetch({url: failure}), cache_path=cache, now=clock(NOON)
     )
-    again = FakeFetch({url: OK})
-    assert look_up_links([url], fetch=again, cache_path=cache, now=clock(NOON)) == {
-        url: OK
-    }
-    assert again.asked == [url]
+    soon = NOON + FAILURE_MAX_AGE - timedelta(minutes=1)
+    within = FakeFetch({url: OK})
+    answers = look_up_links([url], fetch=within, cache_path=cache, now=clock(soon))
+    assert answers == {url: failure}  # its error, as it was
+    assert within.asked == []
+    later = NOON + FAILURE_MAX_AGE + timedelta(minutes=1)
+    after = FakeFetch({url: OK})
+    answers = look_up_links([url], fetch=after, cache_path=cache, now=clock(later))
+    assert answers == {url: OK}
+    assert after.asked == [url]
+
+
+def test_asking_afresh_asks_again_after_a_failure(tmp_path):
+    cache = tmp_path / "links.json"
+    url = "https://a.example/1"
+    look_up_links(
+        [url], fetch=FakeFetch({url: DOWN}), cache_path=cache, now=clock(NOON)
+    )
+    fresh = FakeFetch({url: OK})
+    soon = clock(NOON + timedelta(minutes=5))
+    answers = look_up_links(
+        [url], fetch=fresh, cache_path=cache, now=soon, max_age=timedelta(0)
+    )
+    assert answers == {url: OK}
+    assert fresh.asked == [url]
 
 
 def test_nothing_to_fetch_leaves_the_cache_file_alone(tmp_path):

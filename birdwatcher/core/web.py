@@ -29,6 +29,10 @@ _log = logging.getLogger(__name__)
 
 LINK_CACHE_FILE = "links.json"  # next to the settings
 MAX_AGE = timedelta(days=1)  # how long an answer is reused
+# How long a failure (no answer, or a server error) is reused: long enough
+# that checking again after a fix never waits on a dead site, short enough
+# that a passing outage soon clears.
+FAILURE_MAX_AGE = timedelta(hours=1)
 TIMEOUT = 15  # seconds to wait for a server
 MAX_REDIRECTS = 10
 WORKERS = 16  # addresses asked about at once
@@ -138,9 +142,11 @@ def look_up_links(
     Answers in the cache younger than max_age are used as they are; the other
     addresses are fetched on up to `workers` background threads, never more
     than PER_HOST at once from one host, so no server is swamped. Each
-    fetched answer below 500 is saved in the cache; server errors (5xx) and
-    failures are not, so they are asked again next time. With no addresses
-    to fetch, the cache file is not touched.
+    fetched answer is saved in the cache. Failures (no answer) and server
+    errors (5xx) are used for at most FAILURE_MAX_AGE (and never past
+    max_age), so a passing outage soon clears while checking again does not
+    wait on a dead site each time. With no addresses to fetch, the cache file
+    is not touched.
 
     Args:
         urls (Iterable[str]): The addresses (repeats are asked about once).
@@ -167,7 +173,7 @@ def look_up_links(
     answers, to_fetch = {}, []
     for url in dict.fromkeys(urls):
         entry = cache.get(url)
-        if entry is not None and now() - entry[1] <= max_age:
+        if entry is not None and now() - entry[1] <= _kept_for(entry[0], max_age):
             answers[url] = entry[0]
         else:
             to_fetch.append(url)
@@ -206,13 +212,25 @@ def look_up_links(
         for done in range(1, len(to_fetch) + 1):
             url, answer = finished.get()
             answers[url] = answer
-            if answer.status is not None and answer.status not in SERVER_ERRORS:
-                cache[url] = (answer, now())
+            cache[url] = (answer, now())
             report_progress(done, len(to_fetch), _host(url))
     finally:
         stopping.set()
-        _write_cache(cache_path, cache, now() - max_age)
+        moment = now()
+        cache = {
+            url: (answer, asked_at)
+            for url, (answer, asked_at) in cache.items()
+            if moment - asked_at <= _kept_for(answer, max_age)
+        }
+        _write_cache(cache_path, cache)
     return answers
+
+
+def _kept_for(answer, max_age):
+    """How long an answer is used: max_age, or less for a failure."""
+    if answer.status is None or answer.status in SERVER_ERRORS:
+        return min(max_age, FAILURE_MAX_AGE)
+    return max_age
 
 
 def _host(url):
@@ -229,7 +247,7 @@ def _read_cache(path):
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return {
             url: (
-                LinkStatus(entry["status"], entry.get("moved_to")),
+                LinkStatus(entry["status"], entry.get("moved_to"), entry.get("error")),
                 datetime.fromisoformat(entry["asked_at"]),
             )
             for url, entry in data.items()
@@ -238,8 +256,8 @@ def _read_cache(path):
         return {}
 
 
-def _write_cache(path, cache, oldest):
-    """Save the answers asked since `oldest`, through a temporary file."""
+def _write_cache(path, cache):
+    """Save the answers, through a temporary file."""
     if path is None:
         return
     path = Path(path)
@@ -247,10 +265,10 @@ def _write_cache(path, cache, oldest):
         url: {
             "status": answer.status,
             "moved_to": answer.moved_to,
+            **({"error": answer.error} if answer.error else {}),
             "asked_at": asked_at.isoformat(),
         }
         for url, (answer, asked_at) in sorted(cache.items())
-        if asked_at >= oldest
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     # One temporary file per process: the web app and the MCP server can
