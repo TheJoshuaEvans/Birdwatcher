@@ -1,0 +1,9 @@
+<div id="other-courses"{% if others_busy %} hx-get="{% url 'other-courses' %}?{{ query }}&amp;v={{ others_version }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+{% for other in others %}
+<details class="course" data-course="{{ other.path }}" data-fold="course:{{ other.path }}">
+  <summary class="course-name" title="{{ other.path }}">{% if other.demo %}<span class="demo-tag">DEMO</span> {% endif %}<span class="clip">{{ other.name }}</span>{% if other.pending %} <span class="muted small">checking…</span>{% elif other.problem %} <span class="muted small">can't check</span>{% elif other.total %} <span class="n tone-{{ other.tone }}">{{ other.total }}</span>{% endif %}</summary>
+  {% if other.tree %}<div class="folder">{% include "web/_tree.html" with node=other.tree course_param=other.path fold=other.path %}</div>
+  {% elif other.problem %}<p class="muted small course-problem">{{ other.problem }}</p>{% endif %}
+</details>
+{% endfor %}
+</div>

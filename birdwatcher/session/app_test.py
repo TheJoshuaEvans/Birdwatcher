@@ -6,6 +6,7 @@ shared with the web app's tests.
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
+import shutil
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -22,6 +23,7 @@ from birdwatcher.core.log import LOG_FILE
 from birdwatcher.session.app import EMPTY_PATH, AppState, Choice
 from birdwatcher.session.course import ERROR, INFO
 from birdwatcher.session.course_test import BROKEN, WAIT, Checks, make_course
+from birdwatcher.session.watch_test import FakeCourse
 
 SAVED_KEY = "saved-test-key"
 
@@ -91,6 +93,7 @@ def make_state(
     models=None,
     activity=None,
     env_file=None,
+    course_checks=None,
 ):
     """An AppState with its settings in tmp_path/settings (none saved yet),
     a fake desktop and a fake demo, and its desktop fakes. The folder picker,
@@ -116,6 +119,7 @@ def make_state(
         choose_folder=picker or no_picker,
         activity=activity,
         env_file=env_file,
+        course_checks=course_checks,
     )
     return state, desktop
 
@@ -207,6 +211,53 @@ def test_choosing_the_same_course_keeps_its_findings_and_another_replaces_them(
 
 
 # The demo
+
+
+def two_courses(tmp_path, fake):
+    """A state with two courses saved, `first` open, checking others with
+    `fake` (watch_test.FakeCourse)."""
+    first = make_course(tmp_path / "first")
+    second = make_course(tmp_path / "second")
+    state, _ = make_state(tmp_path, course_checks=fake.checks())
+    state.choose(Choice(second))
+    state.choose(Choice(first))
+    return state, first, second
+
+
+def test_the_other_courses_are_checked_in_the_background_without_the_network(
+    tmp_path,
+):
+    fake = FakeCourse(links=[BROKEN])
+    state, _, second = two_courses(tmp_path, fake)
+    [other] = state.other_courses()
+    assert other.course_dir == second
+    settled(state)
+    [other] = state.other_courses()
+    assert other.problem is None
+    assert [item.finding for item in other.snapshot.findings] == [BROKEN]
+    assert fake.runs["sites"] == 0  # only the open course asks web sites
+    settled(state)
+
+
+def test_another_course_that_cannot_be_checked_says_why(tmp_path):
+    fake = FakeCourse()
+    state, _, second = two_courses(tmp_path, fake)
+    shutil.rmtree(second)
+    state.other_courses()
+    settled(state)
+    [other] = state.other_courses()
+    assert other.snapshot is None
+    assert "second" in other.problem
+    settled(state)
+
+
+def test_the_other_courses_version_changes_when_one_is_checked(tmp_path):
+    state, _, _ = two_courses(tmp_path, FakeCourse())
+    before = state.other_courses_version()
+    state.other_courses()
+    settled(state)
+    assert state.other_courses_version() != before
+    settled(state)
 
 
 def test_the_editor_and_theme_are_saved_on_their_own(tmp_path):

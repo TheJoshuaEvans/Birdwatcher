@@ -939,7 +939,8 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
 }
 .tree a:hover { background: var(--surface-2); }
 .tree a.active { background: var(--accent-soft); font-weight: 600; }
-.tree a .n {
+.tree a .n,
+.tree .course-name .n {
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--accent-text);
@@ -949,7 +950,20 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
   align-self: center;
   flex-shrink: 0;
 }
-.tree a .n[class*="tone-"] { background: var(--tone); }
+.tree a .n[class*="tone-"],
+.tree .course-name .n[class*="tone-"] { background: var(--tone); }
+
+/* Every course on the list: the open one first, the others folded */
+.tree .course > summary.course-name {
+  color: var(--text);
+  font-size: 0.9rem;
+  align-items: center;
+  min-width: 0;
+}
+.tree .course-name .clip { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree .course.current > summary.course-name { background: var(--accent-soft); }
+.tree .course + .course, .tree .course + #other-courses { margin-top: 6px; }
+.tree .course-problem { padding: 2px 12px 6px 26px; margin: 0; }
 
 .reader-wrap { position: relative; min-height: 0; min-width: 0; display: flex; }
 .reader { overflow: auto; min-height: 0; flex: 1; }

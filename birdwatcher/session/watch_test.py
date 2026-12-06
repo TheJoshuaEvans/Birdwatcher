@@ -15,6 +15,8 @@ from pathlib import Path
 import pytest
 
 from birdwatcher.checks.spelling_triage import TYPO, Verdict, save_verdicts, verdict_key
+from birdwatcher.core.activity import CHECK
+from birdwatcher.core.activity_test import collecting, has_event
 from birdwatcher.core.check import Check
 from birdwatcher.core.config import Config, save_config
 from birdwatcher.core.findings import Finding, Fix, Severity
@@ -139,6 +141,16 @@ def test_the_first_look_checks_the_files_but_not_the_network(tmp_path):
     assert snapshot.network_checked_at is None
     assert snapshot.stale_network
     assert changes is None
+
+
+def test_each_check_is_activity_naming_the_course(tmp_path):
+    with collecting() as feed:
+        watch, _, course, _ = watched(tmp_path)
+        watch.current()
+        watch.current()  # nothing changed: nothing runs, nothing said
+    assert has_event(feed, CHECK, f"checking {course}")
+    assert has_event(feed, CHECK, f"checked {course}: 2 findings")
+    assert len(feed.events()) == 2
 
 
 def test_nothing_runs_again_while_nothing_changed(tmp_path):

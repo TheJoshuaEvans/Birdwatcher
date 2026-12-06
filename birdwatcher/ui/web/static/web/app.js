@@ -506,3 +506,28 @@ document.addEventListener("change", (event) => {
   if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
 });
+
+// Pages: courses and folders keep the folding the reader chose while the
+// tree is fetched again (as findings arrive and other courses are checked).
+// Until chosen, a fold stays as the server drew it.
+
+document.addEventListener(
+  "toggle",
+  (event) => {
+    const fold = event.target.dataset?.fold;
+    // Finding a page unfolds everything: that is not the reader's choice.
+    if (!fold || document.getElementById("page-filter")?.value.trim()) return;
+    sessionStorage.setItem(`fold:${fold}`, event.target.open ? "1" : "0");
+  },
+  true,
+);
+
+function restoreFolds() {
+  if (document.getElementById("page-filter")?.value.trim()) return;
+  document.querySelectorAll("details[data-fold]").forEach((details) => {
+    const chosen = sessionStorage.getItem(`fold:${details.dataset.fold}`);
+    if (chosen !== null) details.open = chosen === "1";
+  });
+}
+document.addEventListener("DOMContentLoaded", restoreFolds);
+document.addEventListener("htmx:afterSettle", restoreFolds);

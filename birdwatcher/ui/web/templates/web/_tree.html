@@ -1,9 +1,9 @@
 {% for folder in node.folders %}
-<details{% if folder.open %} open{% endif %}>
+<details data-fold="{{ fold }}|{{ folder.path }}"{% if folder.open %} open{% endif %}>
   <summary>{{ folder.name }}{% if folder.total %} <span class="muted">· {{ folder.total }}</span>{% endif %}</summary>
   <div class="folder">{% include "web/_tree.html" with node=folder %}</div>
 </details>
 {% endfor %}
 {% for file in node.files %}
-<a href="/pages/?page={{ file.path|urlencode }}&{{ query }}" data-page="{{ file.path }}" class="{% if file.current %}active{% endif %}" title="{{ file.path }}"><span class="clip">{{ file.name }}</span>{% if file.count %}<span class="n tone-{{ file.tone }}">{{ file.count }}</span>{% endif %}</a>
+<a href="/pages/?{% if course_param %}course={{ course_param|urlencode }}&amp;{% endif %}page={{ file.path|urlencode }}&{{ query }}" data-page="{{ file.path }}" class="{% if file.current %}active{% endif %}" title="{{ file.path }}"><span class="clip">{{ file.name }}</span>{% if file.count %}<span class="n tone-{{ file.tone }}">{{ file.count }}</span>{% endif %}</a>
 {% endfor %}

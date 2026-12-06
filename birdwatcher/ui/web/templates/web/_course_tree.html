@@ -1,0 +1,10 @@
+<div id="course-tree" hx-get="{% url 'course-tree' %}?page={{ page|urlencode }}&amp;{{ query }}" hx-trigger="findings-changed from:body" hx-swap="outerHTML">
+{% if has_others %}
+<details class="course current" data-fold="course:{{ course_path }}" open>
+  <summary class="course-name" title="The open course"><span class="clip">{{ course_name }}</span>{% if tree.total %} <span class="muted">· {{ tree.total }}</span>{% endif %}</summary>
+  <div class="folder">{% include "web/_tree.html" with node=tree fold=course_path %}</div>
+</details>
+{% else %}
+{% include "web/_tree.html" with node=tree fold=course_path %}
+{% endif %}
+</div>

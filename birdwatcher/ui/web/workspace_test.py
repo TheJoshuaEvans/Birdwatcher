@@ -11,7 +11,16 @@ import sys
 import pytest
 
 from birdwatcher.core.findings import Finding, Fix, Severity
-from birdwatcher.session.course_test import BROKEN, LINKS_TITLE, SCKIT, SECOND
+from birdwatcher.session.app import Choice
+from birdwatcher.session.course_test import (
+    BROKEN,
+    LINKS_TITLE,
+    SCKIT,
+    SECOND,
+    Checks,
+    make_course,
+)
+from birdwatcher.session.watch_test import FakeCourse
 from birdwatcher.ui.web.findings_test import NOTE, course_page, key, triggers
 from birdwatcher.ui.web.views_test import html, settled, text, web
 
@@ -248,6 +257,101 @@ def test_every_view_has_the_rail(tmp_path, address):
         'href="/setup/"',
     ):
         assert target in body
+
+
+# Every course in Pages
+
+
+def test_the_open_courses_tree_catches_up_with_its_check(tmp_path):
+    checks = Checks([], slow=[SECOND])  # SECOND is found only once the gate opens
+    checks.gate.clear()
+    client, state, _ = web(tmp_path, checks=checks)
+    state.choose(Choice(make_course(tmp_path / "course")))
+    page = html(client.get("/pages/", {"page": "docs/B.md"}))
+    tree = re.search(r'<div id="course-tree"[^>]*>', page)
+    assert tree and "findings-changed" in tree.group(0)  # it fetches itself again
+    assert "tone-warning" not in html(client.get("/pages/tree/", {"page": "docs/B.md"}))
+    checks.gate.set()
+    settled(state)
+    after = html(client.get("/pages/tree/", {"page": "docs/B.md"}))
+    assert re.search(r'data-page="docs/B.md"[^>]*>.*?class="n tone-warning">1<', after)
+
+
+def test_folders_keep_a_name_for_staying_unfolded(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN])
+    assert 'data-fold="' in html(client.get("/pages/"))
+
+
+def with_other_course(tmp_path):
+    """A client on `course` (checked as BROKEN), with `other` on the list too
+    (checked as SECOND), and both checked."""
+    client, state, _ = web(
+        tmp_path,
+        checks=Checks([BROKEN]),
+        course_checks=FakeCourse(links=[SECOND]).checks(),
+    )
+    other = make_course(tmp_path / "other")
+    course = make_course(tmp_path / "course")
+    state.choose(Choice(other))
+    state.choose(Choice(course))
+    settled(state)
+    state.other_courses()  # its first check
+    settled(state)
+    return client, state, course, other
+
+
+def course_block(page, folder):
+    """The tree's part for one other course."""
+    found = re.search(
+        rf'<details class="course"[^>]*data-course="{re.escape(str(folder))}".*?</details>\s*(?=<details class="course"|</div>)',
+        page,
+        re.DOTALL,
+    )
+    assert found, f"no tree part for {folder}"
+    return found.group(0)
+
+
+def test_pages_shows_every_course_with_its_counts(tmp_path):
+    client, state, course, other = with_other_course(tmp_path)
+    page = html(client.get("/pages/"))
+    current = re.search(
+        r'<details class="course current"[^>]* open>\s*<summary[^>]*>(.*?)</summary>',
+        page,
+        re.DOTALL,
+    )
+    assert current and course.name in current.group(1)  # the open one, unfolded
+    block = course_block(page, other)
+    assert "other" in block
+    assert "docs/B.md" in block  # its pages, with SECOND's
+    assert re.search(r'class="n tone-warning">1<', block)
+    settled(state)
+
+
+def test_a_page_of_another_course_opens_that_course(tmp_path):
+    client, state, _, other = with_other_course(tmp_path)
+    page = client.get("/pages/", {"course": str(other), "page": "docs/B.md"})
+    assert page.status_code == 200
+    assert state.session.course_dir == other
+    assert "B" in text(page)
+    settled(state)
+
+
+def test_a_course_not_on_the_list_is_never_opened(tmp_path):
+    client, state, course, _ = with_other_course(tmp_path)
+    elsewhere = make_course(tmp_path / "elsewhere")
+    client.get("/pages/", {"course": str(elsewhere)})
+    assert state.session.course_dir == course
+    settled(state)
+
+
+def test_the_other_courses_part_is_sent_again_only_when_it_changed(tmp_path):
+    client, state, _, other = with_other_course(tmp_path)
+    version = state.other_courses_version()
+    part = client.get("/pages/courses/", {"v": version})
+    assert part.status_code == 200
+    assert str(other) in html(part)
+    assert "every 1s" not in html(part)  # nothing is being checked: no polling
+    settled(state)
 
 
 # The course's own images

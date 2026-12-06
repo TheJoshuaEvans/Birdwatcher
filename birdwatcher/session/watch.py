@@ -12,6 +12,7 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
 import hashlib
+import logging
 import os
 import threading
 from collections import Counter
@@ -28,6 +29,7 @@ from birdwatcher.checks.spelling_triage import (
     load_verdicts,
     verdict_for,
 )
+from birdwatcher.core.activity import CHECK, activity
 from birdwatcher.core.config import load_config
 from birdwatcher.core.course import (
     check_course,
@@ -43,6 +45,8 @@ from birdwatcher.core.ignores import IGNORE_FILE, Ignore, load_ignores
 from birdwatcher.core.web import LINK_CACHE_FILE, MAX_AGE, look_up_links
 from birdwatcher.session.rows import Row
 from birdwatcher.session.view import problem_span
+
+_log = logging.getLogger(__name__)
 
 CHECK_SOURCE, AI_SOURCE = "check", "ai-verdict"  # where a finding's fix comes from
 KEY_DIGITS = 12  # hex digits in a finding's key
@@ -281,7 +285,21 @@ class CourseWatch:
     def _run(self, checks, fingerprint, offline, fresh_links):
         uses_network = any(check.network for check in checks)
         look_up = self._link_look_up(fresh_links) if uses_network else None
+        _log.info(
+            "checking %s (read-only%s)",
+            self.course_dir,
+            "" if uses_network else ", without the network",
+            extra=activity(CHECK),
+        )
         run = check_course(self.course_dir, checks, look_up_links=look_up)
+        count = len(run.findings)
+        _log.info(
+            "checked %s: %d %s",
+            self.course_dir,
+            count,
+            "finding" if count == 1 else "findings",
+            extra=activity(CHECK),
+        )
         for result in run.results:
             self._results[result.check.id] = result
         ran = {check.id for check in checks}

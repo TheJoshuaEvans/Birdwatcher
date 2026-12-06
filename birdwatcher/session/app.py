@@ -7,6 +7,7 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
 import logging
+import os
 import threading
 import time
 from dataclasses import dataclass, replace
@@ -43,6 +44,7 @@ from birdwatcher.core.log import LOG_FILE, delete_log, log_files
 from birdwatcher.core.web import LINK_CACHE_FILE, MAX_AGE, look_up_links
 from birdwatcher.session.ai import FAILED, ChatLine, TestChat, key_status
 from birdwatcher.session.course import ERROR, INFO, CourseSession, Notice
+from birdwatcher.session.watch import CourseError, Watches
 
 _log = logging.getLogger(__name__)
 
@@ -115,6 +117,27 @@ class DemoStatus:
     busy: bool = False
 
 
+@dataclass(frozen=True)
+class OtherCourse:
+    """
+    A course on the list besides the open one, as last checked read-only.
+
+    Attributes:
+        course_dir (Path): Its folder.
+        name (str): Its folder's name.
+        demo (bool): Whether it is the demo.
+        snapshot (Snapshot | None): Its findings (session.watch), or None
+            until its first check ends (or when it cannot be checked).
+        problem (str | None): Why it cannot be checked, if it cannot.
+    """
+
+    course_dir: Path
+    name: str
+    demo: bool
+    snapshot: object = None
+    problem: str | None = None
+
+
 class AppState:
     """
     Birdwatcher's state between pages.
@@ -162,6 +185,9 @@ class AppState:
         env_file (Path | None): A .env file whose keys are used after the
             environment's (core.ai.find_key), read again each time a key is
             needed; None means no file.
+        course_checks (Sequence[Check] | None): The checks the other courses
+            on the list are watched with (other_courses); None means every
+            check (checks.ALL_CHECKS).
 
     Attributes:
         chat (TestChat): The setup page's test chat.
@@ -184,10 +210,16 @@ class AppState:
         choose_folder=None,
         activity=None,
         env_file=None,
+        course_checks=None,
     ):
         self.config_path = Path(config_path)
         self.activity = activity
         self._env_file = env_file
+        # The other courses on the list, watched read-only (other_courses).
+        self._watches = Watches(self.config_path, checks=course_checks)
+        self._others = {}  # folder name (normcase): (Snapshot | None, problem)
+        self._others_worker = None
+        self._others_version = 0
         self._choose_folder = choose_folder
         self._fetch_models = fetch_models
         self.chat = TestChat(send_chat)
@@ -229,6 +261,91 @@ class AppState:
                 return problem
             self._open(self.config.course_dir)
             return None
+
+    # The other courses
+
+    def other_courses(self, refresh=True):
+        """
+        The courses on the list besides the open one, by name, each as last
+        checked: read-only, without the network (session.watch), with the
+        ignores made in the web app. Until a course's first check ends, its
+        snapshot is None.
+
+        Args:
+            refresh (bool): Have a background worker check them again, one at
+                a time, where their files changed (a course whose files did
+                not change costs only a look at them), unless it is already
+                at work. False only reads what is known (for polling).
+
+        Returns:
+            list[OtherCourse]: The courses.
+        """
+        with self._lock:
+            if self.config is None:
+                return []
+            open_course = self.config.course_dir
+            folders = [
+                Path(folder)
+                for folder in self.config.recent
+                if not _same(folder, open_course)
+            ]
+            if refresh and folders and not self.other_courses_busy():
+                worker = threading.Thread(
+                    target=self._check_others, args=(folders,), daemon=True
+                )
+                self._others_worker = worker
+                self._threads.append(worker)
+                worker.start()
+            courses = []
+            for folder in sorted(folders, key=lambda f: f.name.lower()):
+                snapshot, problem = self._others.get(_folder_key(folder), (None, None))
+                courses.append(
+                    OtherCourse(
+                        folder,
+                        folder.name or str(folder),
+                        self.is_demo(folder),
+                        snapshot,
+                        problem,
+                    )
+                )
+            return courses
+
+    def _check_others(self, folders):
+        for folder in folders:
+            try:
+                result = (self._watches.get(folder).current()[0], None)
+            except CourseError as error:
+                result = (None, str(error))
+            except Exception as error:  # noqa: BLE001 (a failed background run is reported, never raised)
+                _log.exception("checking %s failed", folder)
+                result = (None, f"Could not check it: {error}")
+            with self._lock:
+                key = _folder_key(folder)
+                before = self._others.get(key)
+                if (
+                    before is None
+                    or before[0] is not result[0]
+                    or before[1] != result[1]
+                ):
+                    self._others[key] = result
+                    self._others_version += 1
+
+    def other_courses_version(self):
+        """
+        Returns:
+            int: A number that changes whenever an other course's findings
+                (or problem) may have.
+        """
+        with self._lock:
+            return self._others_version
+
+    def other_courses_busy(self):
+        """
+        Returns:
+            bool: Whether the other courses are being checked now.
+        """
+        with self._lock:
+            return self._others_worker is not None and self._others_worker.is_alive()
 
     def save_preferences(self, editor, theme):
         """
@@ -741,6 +858,12 @@ def _clean(course_dir):
 
 def _same(first, second):
     return Path(first).resolve() == Path(second).resolve()
+
+
+def _folder_key(folder):
+    """A folder's name for a dictionary: the same folder spelled differently
+    gives the same key."""
+    return os.path.normcase(str(Path(folder).resolve()))
 
 
 def _listing(config, folders):

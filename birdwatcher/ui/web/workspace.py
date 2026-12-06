@@ -15,10 +15,11 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
 from collections import Counter
+from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import urlencode
 
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
@@ -27,6 +28,7 @@ from birdwatcher.checks.spelling_triage import KEEP
 from birdwatcher.core.config import DEFAULT_SHOWN_SEVERITIES
 from birdwatcher.core.course import published_page_url
 from birdwatcher.core.findings import Severity
+from birdwatcher.session.app import Choice
 from birdwatcher.session.course import ERROR, WARNING, Notice
 from birdwatcher.session.pages import course_pages, page_blocks
 from birdwatcher.session.rows import FIXED, IGNORED, OPEN
@@ -350,14 +352,22 @@ def review_card(request):
 
 
 def _tree(pages, counts, tones, current):
-    """The pages as nested folders: {"name", "folders", "files", "total"}."""
-    root = {"name": "", "folders": {}, "files": [], "total": 0}
+    """The pages as nested folders: {"name", "path", "folders", "files",
+    "total"}."""
+    root = {"name": "", "path": "", "folders": {}, "files": [], "total": 0}
     for path in pages:
         node = root
         parts = path.split("/")
-        for part in parts[:-1]:
+        for depth, part in enumerate(parts[:-1]):
             node = node["folders"].setdefault(
-                part, {"name": part, "folders": {}, "files": [], "total": 0}
+                part,
+                {
+                    "name": part,
+                    "path": "/".join(parts[: depth + 1]),
+                    "folders": {},
+                    "files": [],
+                    "total": 0,
+                },
             )
         node["files"].append(
             {
@@ -386,9 +396,88 @@ def _tree(pages, counts, tones, current):
     return finish(root, 0)
 
 
-def _reader_context(state, params):
-    session = state.session
-    filters = filters_from(params, state)
+def _others_context(state, filters, refresh=True):
+    """The tree's parts for the other courses on the list, counted with the
+    same filters as the open course's (see AppState.other_courses, which
+    `refresh` is passed on to)."""
+    others = []
+    for other in state.other_courses(refresh):
+        node = {
+            "name": other.name,
+            "path": str(other.course_dir),
+            "demo": other.demo,
+            "problem": other.problem,
+            "pending": other.snapshot is None and other.problem is None,
+            "tree": None,
+        }
+        if other.snapshot is not None:
+            counts, tones = {}, {}
+            for item in other.snapshot.findings:
+                finding = item.finding
+                if finding.severity not in filters.severities or (
+                    item.ignore is not None and not filters.show_ignored
+                ):
+                    continue
+                tone = IGNORED if item.ignore is not None else finding.severity.value
+                counts[finding.path] = counts.get(finding.path, 0) + 1
+                tones[finding.path] = worst([tones.get(finding.path, ""), tone])
+            tree = _tree(course_pages(other.course_dir), counts, tones, None)
+            node.update(tree=tree, total=tree["total"], tone=worst(tones.values()))
+        others.append(node)
+    return {
+        "others": others,
+        "others_busy": state.other_courses_busy(),
+        "others_version": state.other_courses_version(),
+    }
+
+
+def other_courses(request):
+    """
+    The Pages tree's other courses (polled while they are being checked):
+    no content (204) while they are still being checked and nothing changed
+    since version `v`; otherwise their part of the tree.
+    """
+    state = app_state()
+    if state.session is None:
+        return _no_course()
+    version = request.GET.get("v", "")
+    if state.other_courses_busy() and version == str(state.other_courses_version()):
+        return HttpResponse(status=HTTPStatus.NO_CONTENT)
+    filters = filters_from(request.GET, state)
+    context = {
+        "query": filter_query(filters),
+        # Polling only reads: showing Pages is what has the courses checked.
+        **_others_context(state, filters, refresh=False),
+    }
+    return render(request, "web/_other_courses.html", context)
+
+
+def _open_listed_course(state, folder):
+    """Open a course on the list (as the setup page's list does), when it is
+    on the list and not open already."""
+    config = state.config
+    if config is None or not folder:
+        return
+    wanted = Path(folder).resolve()
+    if wanted == Path(config.course_dir).resolve():
+        return
+    if not any(Path(listed).resolve() == wanted for listed in config.recent):
+        return
+    state.choose(
+        Choice(
+            wanted,
+            config.editor,
+            config.theme,
+            config.ai_provider,
+            config.ai_model,
+            config.ai_url,
+        )
+    )
+
+
+def _notes(session, filters):
+    """The open course's rows, the ones the filters show, and their count
+    and worst tone per page."""
     rows = session.rows()
     wanted = {OPEN: True, FIXED: filters.show_fixed, IGNORED: filters.show_ignored}
     notes = [
@@ -401,6 +490,44 @@ def _reader_context(state, params):
         path = row.finding.path
         counts[path] = counts.get(path, 0) + 1
         tones[path] = worst([tones.get(path, ""), tone_of(row)])
+    return rows, notes, counts, tones
+
+
+def course_tree(request):
+    """The open course's part of the Pages tree, fetched again whenever the
+    findings change (page= marks the page shown)."""
+    state = app_state()
+    if state.session is None:
+        return _no_course()
+    filters = filters_from(request.GET, state)
+    _, _, counts, tones = _notes(state.session, filters)
+    page = request.GET.get("page", "")
+    tree = _tree(course_pages(state.session.course_dir), counts, tones, page)
+    return render(
+        request,
+        "web/_course_tree.html",
+        {
+            "tree": tree,
+            "page": page,
+            "query": filter_query(filters),
+            **_course_naming(state),
+        },
+    )
+
+
+def _course_naming(state):
+    course_dir = state.session.course_dir
+    return {
+        "course_name": course_dir.name or str(course_dir),
+        "course_path": str(course_dir),
+        "has_others": bool(state.other_courses(refresh=False)),
+    }
+
+
+def _reader_context(state, params):
+    session = state.session
+    filters = filters_from(params, state)
+    rows, notes, counts, tones = _notes(session, filters)
     pages = course_pages(session.course_dir)
     page = params.get("page") or max(pages, key=lambda p: counts.get(p, 0), default="")
     mine = sorted(
@@ -431,6 +558,8 @@ def _reader_context(state, params):
         "line": params.get("line", ""),
         "site_url": published_page_url(session.course_dir, page) if page else None,
         "tree": _tree(pages, counts, tones, page),
+        **_others_context(state, filters),
+        **_course_naming(state),
         "notes": items,
         "missing": page and blocks is None and page.lower().endswith(".md"),
     }
@@ -481,8 +610,11 @@ def course_file(request, path):
 
 
 def pages(request):
-    """Pages: the course as readers see it, with its notes."""
+    """Pages: the course as readers see it, with its notes, and the other
+    courses on the list in its tree; course= (a folder on the list) opens
+    that course first."""
     state = app_state()
+    _open_listed_course(state, request.GET.get("course"))
     if state.session is None:
         return _no_course()
     context = _reader_context(state, request.GET)
