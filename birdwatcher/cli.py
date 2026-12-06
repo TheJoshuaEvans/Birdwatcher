@@ -7,6 +7,8 @@ Command line: open the web app, or check once and print a summary.
                                 pages when Birdwatcher's files change)
     birdwatcher check           check once and print a summary, for scripts
     birdwatcher check --verbose also print progress and every finding
+    birdwatcher mcp             serve the MCP server (read-only) for a coding
+                                agent, over standard input and output
 
 Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 """
@@ -26,7 +28,7 @@ from rich.text import Text
 from birdwatcher.checks import ALL_CHECKS
 from birdwatcher.core.config import default_config_path, load_config
 from birdwatcher.core.course import check_course, course_problem
-from birdwatcher.core.log import LOG_FILE, start_logging, stop_logging
+from birdwatcher.core.log import LOG_FILE, MCP_LOG_FILE, start_logging, stop_logging
 from birdwatcher.core.web import LINK_CACHE_FILE, look_up_links
 from birdwatcher.ui.console import print_event, print_findings, print_summary
 from birdwatcher.ui.web.launch import run_web
@@ -36,6 +38,7 @@ from birdwatcher.ui.web.terminal import Terminal
 EXIT_OK = 0
 EXIT_FAILED = 2  # no usable course folder (argparse also uses 2 for bad usage)
 CHECK_COMMAND = "check"
+MCP_COMMAND = "mcp"
 
 _log = logging.getLogger(__name__)
 
@@ -48,6 +51,7 @@ def main(
     serve_web=None,
     watch_web=None,
     environ=None,
+    serve_mcp=None,
 ):
     """
     Run Birdwatcher with command-line arguments.
@@ -82,10 +86,20 @@ def main(
             returns the exit status; None means ui.web.server.watch_dev.
         environ (Mapping[str, str] | None): This process's environment, which
             tells a serving process from the watcher; None means os.environ.
+        serve_mcp (Callable[[Path, Path | None], object] | None): Serves the
+            MCP server until its client disconnects, given the settings file
+            and the course given (absolute, or None); None means
+            ui.mcp.server.serve_mcp.
+
+    `mcp` serves the MCP server over standard input and output (prints
+    nothing there itself); --course-dir DIR names the course meant when a
+    tool names none (relative to the working folder).
 
     Every command but developer mode's watcher writes the activity log
-    (core.log.LOG_FILE, next to the settings) while it runs, starting with
-    the version, Python and system, and stops writing it before returning.
+    (core.log.LOG_FILE, next to the settings; the MCP server's own is
+    core.log.MCP_LOG_FILE, so the two processes never share a file) while it
+    runs, starting with the version, Python and system, and stops writing it
+    before returning.
 
     Returns:
         int: EXIT_OK after the app stops, or after `check` finishes whatever
@@ -100,7 +114,8 @@ def main(
         watch_web = watch_web or partial(watch_dev, say=Terminal().say)
         return watch_web(args.port, not args.no_browser)
     config_path = Path(config_path or default_config_path())
-    handler = start_logging(config_path.with_name(LOG_FILE))
+    log_file = MCP_LOG_FILE if args.command == MCP_COMMAND else LOG_FILE
+    handler = start_logging(config_path.with_name(log_file))
     try:
         _log.info(
             "Birdwatcher %s starting (%s) on Python %s, %s",
@@ -111,6 +126,13 @@ def main(
         )
         if args.command == CHECK_COMMAND:
             status = _check(args, config_path, console or Console())
+        elif args.command == MCP_COMMAND:
+            if serve_mcp is None:
+                # Imported here, so the web app never loads the MCP SDK.
+                from birdwatcher.ui.mcp.server import serve_mcp
+            course_dir = None if args.course_dir is None else args.course_dir.absolute()
+            serve_mcp(config_path, course_dir)
+            status = EXIT_OK
         else:
             serve_web = serve_web or run_web
             status = serve_web(config_path, args.port, not args.no_browser, args.dev)
@@ -192,6 +214,20 @@ def _parser():
         "reload open pages when its files change (on a fixed port)",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
+    mcp = commands.add_parser(
+        MCP_COMMAND,
+        help="serve the read-only MCP server for a coding agent (standard I/O)",
+        description="Serve Birdwatcher's findings to a coding agent (Claude Code, "
+        "Copilot) over the Model Context Protocol, on standard input and output. "
+        "Read-only: the agent makes the edits.",
+    )
+    mcp.add_argument(
+        "--course-dir",
+        type=Path,
+        metavar="DIR",
+        help="the course meant when a tool names none (default: the working "
+        "folder when it is a course, else the one chosen in the app)",
+    )
     check = commands.add_parser(
         CHECK_COMMAND,
         help="check once and print a summary",

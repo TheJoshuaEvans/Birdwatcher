@@ -7,6 +7,7 @@ Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 import io
 import logging
 import sys
+from pathlib import Path
 
 import pytest
 from rich.console import Console
@@ -14,7 +15,7 @@ from rich.console import Console
 from birdwatcher.checks import ALL_CHECKS
 from birdwatcher.cli import EXIT_FAILED, EXIT_OK, main
 from birdwatcher.core.config import Config, save_config
-from birdwatcher.core.log import LOG_FILE
+from birdwatcher.core.log import LOG_FILE, MCP_LOG_FILE
 from birdwatcher.ui.web.server import (
     DEFAULT_PORT,
     RESTART_STATUS,
@@ -115,6 +116,43 @@ def test_dev_modes_serving_process_serves_in_dev_mode_and_ends_with_its_status(
     assert webs == [(tmp_path / "settings" / "config.json", DEFAULT_PORT, True, True)]
     assert watches == []
     assert (tmp_path / "settings" / LOG_FILE).exists()
+
+
+def mcp(tmp_path, *args):
+    """Run `birdwatcher mcp` with a recorded server; returns the exit status,
+    what was printed, the launches (config_path, course_dir) and the
+    settings folder."""
+    config_path = tmp_path / "settings" / "config.json"
+    buffer, launches = io.StringIO(), []
+    status = main(
+        ["mcp", *args],
+        config_path=config_path,
+        console=Console(file=buffer, width=160, color_system=None),
+        serve_mcp=lambda *launch: launches.append(launch),
+        environ={},
+    )
+    return status, buffer.getvalue(), launches, config_path.parent
+
+
+def test_mcp_serves_the_course_given_relative_to_the_working_folder(tmp_path):
+    status, printed, launches, settings = mcp(tmp_path, "--course-dir", "course")
+    assert status == EXIT_OK
+    assert launches == [(settings / "config.json", Path.cwd() / "course")]
+    assert printed == ""  # standard output carries the protocol
+
+
+def test_mcp_without_a_course_leaves_the_choice_to_the_server(tmp_path):
+    _, _, launches, settings = mcp(tmp_path)
+    assert launches == [(settings / "config.json", None)]
+
+
+def test_mcp_keeps_its_own_activity_log(tmp_path):
+    _, _, _, settings = mcp(tmp_path)
+    first = (settings / MCP_LOG_FILE).read_text(encoding="utf-8").splitlines()[0]
+    assert "Birdwatcher" in first and "mcp" in first
+    # The web app's log stays free to rotate and delete while an agent is
+    # connected.
+    assert not (settings / LOG_FILE).exists()
 
 
 def test_check_prints_a_summary_of_the_saved_course(tmp_path):

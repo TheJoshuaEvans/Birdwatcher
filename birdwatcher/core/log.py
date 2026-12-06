@@ -15,6 +15,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 LOG_FILE = "birdwatcher.log"
+MCP_LOG_FILE = "birdwatcher-mcp.log"  # the MCP server's, so the two never share a file
 LOGGER = "birdwatcher"  # the logger whose events (and its children's) are kept
 MAX_BYTES = 1_000_000  # a log file this large is moved aside and a new one begun
 BACKUP_COUNT = 2  # older files kept: birdwatcher.log.1, birdwatcher.log.2
