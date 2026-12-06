@@ -870,8 +870,9 @@ body.resizing-tree { cursor: col-resize; user-select: none; }
 .block sup a { text-decoration: none; padding: 0 2px; }
 .block pre.mermaid { background: #ffffff; text-align: center; font-family: var(--font); } /* as on the site */
 .block pre.mermaid:not([data-processed]) { font-family: var(--mono); text-align: left; color: var(--muted); }
-.notes { display: grid; gap: 10px; align-content: start; padding: 4px 0; }
+.notes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; padding: 4px 0; }
 .note {
+  overflow-wrap: anywhere; /* a long address in a message stays in the card */
   padding: 12px 14px;
   font-size: 0.86rem;
   display: grid;
