@@ -9,8 +9,8 @@ Contract tests for the package's layers. Dependencies point inward:
 - session: the application without a user interface (a course's findings and
   what is done with them, the settings around them). Imports core, checks
   and session, and no UI library.
-- ui: the console output, the Textual app and the web app. Imports anything
-  but cli.
+- ui: the console output, the desktop integrations and the web app. Imports
+  anything but cli.
 - cli and the package's entry points sit on top and may import anything.
 
 Imports are read with ast, so nothing is imported or run. Test files follow
@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 PACKAGE = Path(__file__).parent
-UI_LIBRARIES = ("rich", "textual", "django")
+UI_LIBRARIES = ("rich", "django")
 FORBIDDEN = {
     "core": (
         "birdwatcher.checks",

@@ -5,7 +5,6 @@ Command line: open the web app, or check once and print a summary.
     birdwatcher --no-browser    start it and only print where it is
     birdwatcher --dev           start it in developer mode (restarts and reloads
                                 pages when Birdwatcher's files change)
-    birdwatcher tui             open the console app (see birdwatcher.ui.tui.app)
     birdwatcher check           check once and print a summary, for scripts
     birdwatcher check --verbose also print progress and every finding
 
@@ -30,7 +29,6 @@ from birdwatcher.core.course import check_course, course_problem
 from birdwatcher.core.log import LOG_FILE, start_logging, stop_logging
 from birdwatcher.core.web import LINK_CACHE_FILE, look_up_links
 from birdwatcher.ui.console import print_event, print_findings, print_summary
-from birdwatcher.ui.tui.app import BirdwatcherApp
 from birdwatcher.ui.web.launch import run_web
 from birdwatcher.ui.web.server import DEFAULT_PORT, is_serving_process, watch_dev
 from birdwatcher.ui.web.terminal import Terminal
@@ -38,7 +36,6 @@ from birdwatcher.ui.web.terminal import Terminal
 EXIT_OK = 0
 EXIT_FAILED = 2  # no usable course folder (argparse also uses 2 for bad usage)
 CHECK_COMMAND = "check"
-TUI_COMMAND = "tui"
 
 _log = logging.getLogger(__name__)
 
@@ -48,7 +45,6 @@ def main(
     *,
     config_path=None,
     console=None,
-    run_app=None,
     serve_web=None,
     watch_web=None,
     environ=None,
@@ -61,8 +57,8 @@ def main(
     the browser; --port PORT chooses the port to try first, --no-browser only
     prints the address. --dev runs it in developer mode (server.watch_dev):
     this process watches, and serving processes it starts (this command
-    again, marked in their environment) serve the web app. `tui` opens the
-    console app instead. `check` checks the course once and prints a summary.
+    again, marked in their environment) serve the web app. `check` checks the
+    course once and prints a summary.
 
     Options for `check`: --course-dir DIR (the course to check instead of the
     saved one), --check ID (repeatable; default: all checks), --list-checks
@@ -76,8 +72,6 @@ def main(
             config.default_config_path().
         console (rich.console.Console | None): Where `check` prints; None means a
             new console on standard output.
-        run_app (Callable[[BirdwatcherApp], object] | None): Runs the console
-            app until it is closed; None means BirdwatcherApp.run.
         serve_web (Callable[[Path, int, bool, bool], int | None] | None): Runs
             the web app until it is stopped, given the settings file, the
             port, whether to open the browser and developer mode, and returns
@@ -117,10 +111,6 @@ def main(
         )
         if args.command == CHECK_COMMAND:
             status = _check(args, config_path, console or Console())
-        elif args.command == TUI_COMMAND:
-            run_app = run_app or BirdwatcherApp.run
-            run_app(BirdwatcherApp(config_path))
-            status = EXIT_OK
         else:
             serve_web = serve_web or run_web
             status = serve_web(config_path, args.port, not args.no_browser, args.dev)
@@ -202,11 +192,6 @@ def _parser():
         "reload open pages when its files change (on a fixed port)",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
-    commands.add_parser(
-        TUI_COMMAND,
-        help="open the console app instead of the web app",
-        description="Open the console app.",
-    )
     check = commands.add_parser(
         CHECK_COMMAND,
         help="check once and print a summary",

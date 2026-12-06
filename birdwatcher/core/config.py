@@ -23,12 +23,9 @@ RECENT_KEY = "recent"
 DEFAULT_EDITOR = "vscode"
 THEME_KEY = "theme"
 THEME_AUTO = "auto"  # follow the system's light or dark mode
-SPLIT_KEY = "split"
 SHOWN_SEVERITIES_KEY = "shown_severities"
 # Which severities the findings list shows until the user chooses
 DEFAULT_SHOWN_SEVERITIES = frozenset({Severity.ERROR, Severity.WARNING})
-DEFAULT_SPLIT = 50  # percent of the window's width for the findings pane
-SPLIT_RANGE = range(10, 91)  # sensible splits, in percent
 RECENT_LIMIT = 5  # course folders remembered for quick switching
 
 
@@ -43,10 +40,9 @@ class Config:
             understands, such as "vscode").
         recent (tuple[Path, ...]): Course folders used lately, most recent
             first.
-        theme (str): The color theme's name, or THEME_AUTO to follow the
-            system's light or dark mode.
-        split (int): How much of the window's width the findings pane takes
-            when the panes are side by side, in percent (10 to 90).
+        theme (str): "light" or "dark", or THEME_AUTO to follow the
+            system's light or dark mode (the web app treats any other name
+            as THEME_AUTO).
         shown_severities (frozenset[Severity]): The severities the findings
             list shows (it may be empty).
         ai_provider (str): The id of the chat completion provider (one of
@@ -61,7 +57,6 @@ class Config:
     editor: str = DEFAULT_EDITOR
     recent: tuple[Path, ...] = ()
     theme: str = THEME_AUTO
-    split: int = DEFAULT_SPLIT
     shown_severities: frozenset[Severity] = DEFAULT_SHOWN_SEVERITIES
     ai_provider: str = DEFAULT_PROVIDER
     ai_model: str = PROVIDERS[DEFAULT_PROVIDER].default_model
@@ -108,16 +103,16 @@ def load_config(path):
     Returns:
         Config | None: The settings, or None when the file does not exist or
             has no readable course folder (it is then treated as not set up).
-            A missing or unreadable editor is DEFAULT_EDITOR, a missing or
-            unreadable theme is THEME_AUTO, and a split that is not a whole
-            number from 10 to 90 is DEFAULT_SPLIT; shown severities that are
-            not a list are DEFAULT_SHOWN_SEVERITIES, and unknown names in the
-            list are left out; unreadable
-            recent entries are left out, and a file from before the recent
-            list existed (no "recent" key) gets one holding just the course
-            folder. An unknown AI provider is DEFAULT_PROVIDER with its
-            default model; a missing model is the provider's default model,
-            and a missing custom address is "".
+            A missing or unreadable editor is DEFAULT_EDITOR and a missing or
+            unreadable theme is THEME_AUTO; shown severities that are not a
+            list are DEFAULT_SHOWN_SEVERITIES, and unknown names in the list
+            are left out; unreadable recent entries are left out, and a file
+            from before the recent list existed (no "recent" key) gets one
+            holding just the course folder. An unknown AI provider is
+            DEFAULT_PROVIDER with its default model; a missing model is the
+            provider's default model, and a missing custom address is "".
+            Settings this version does not have (such as an earlier
+            version's) are left out.
     """
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -134,15 +129,11 @@ def load_config(path):
         if isinstance(entry, str)
     )
     theme = data.get(THEME_KEY)
-    split = data.get(SPLIT_KEY)
-    # bool is a kind of int in Python, so rule it out explicitly.
-    sensible = isinstance(split, int) and not isinstance(split, bool)
     return Config(
         course_dir=Path(course_dir),
         editor=editor if isinstance(editor, str) else DEFAULT_EDITOR,
         recent=recent,
         theme=theme if isinstance(theme, str) else THEME_AUTO,
-        split=split if sensible and split in SPLIT_RANGE else DEFAULT_SPLIT,
         shown_severities=_severities(data.get(SHOWN_SEVERITIES_KEY)),
         **_ai_settings(data),
     )
@@ -190,7 +181,6 @@ def save_config(path, config):
         EDITOR_KEY: config.editor,
         RECENT_KEY: [str(folder) for folder in config.recent],
         THEME_KEY: config.theme,
-        SPLIT_KEY: config.split,
         SHOWN_SEVERITIES_KEY: sorted(
             severity.value for severity in config.shown_severities
         ),
