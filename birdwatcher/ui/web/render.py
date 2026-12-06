@@ -8,6 +8,7 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 
 import posixpath
 import re
+import threading
 import urllib.parse
 from collections import Counter
 
@@ -31,6 +32,17 @@ REF_START, REF_END = "", ""
 REF_TOKEN = re.compile(f"{REF_START}(.+?){REF_END}")
 TAG = re.compile(r"<[^>]+>")
 COURSE_FILES = "/course-file/"  # where the course's own images are served (urls.py)
+# One Markdown converter per thread, reset between uses: making one costs
+# more than converting a block, and one is not safe to share between threads.
+_converters = threading.local()
+
+
+def _converter():
+    converter = getattr(_converters, "markdown", None)
+    if converter is None:
+        converter = markdown.Markdown(extensions=MARKDOWN_EXTENSIONS)
+        _converters.markdown = converter
+    return converter
 
 
 def render_markdown(text, page=None):
@@ -47,7 +59,7 @@ def render_markdown(text, page=None):
     Returns:
         SafeString: The HTML.
     """
-    html = markdown.markdown(text, extensions=MARKDOWN_EXTENSIONS)
+    html = _converter().reset().convert(text)
     if page is None:
         return mark_safe(nh3.clean(html))  # safe: nh3 has just cleaned it
     folder = posixpath.dirname(page)

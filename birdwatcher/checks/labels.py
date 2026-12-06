@@ -51,7 +51,7 @@ LANGUAGE_NAMES = frozenset(
 )
 
 
-def check_labels(repo_root):
+def check_labels(repo_root, skip=None):
     """
     Find prose lines that hold nothing but a programming language's name, when
     the next non-blank line opens a code block.
@@ -63,6 +63,8 @@ def check_labels(repo_root):
 
     Args:
         repo_root (Path): Root folder of the course repository.
+        skip (Callable[[Path], bool] | None): Files and folders not to read
+            (core.check.CheckContext.skips); None reads everything.
 
     Returns:
         list[Finding]: A warning per stray label, at its line, in path and
@@ -77,7 +79,7 @@ def check_labels(repo_root):
     if not docs.is_dir():
         return []
     findings = []
-    for page in site_pages(docs):
+    for page in site_pages(docs, skip=skip):
         lines = line_kinds(read_page(page))
         for index, (kind, line) in enumerate(lines):
             label = line.strip()

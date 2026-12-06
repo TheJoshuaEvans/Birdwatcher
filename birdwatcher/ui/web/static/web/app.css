@@ -691,6 +691,13 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
   align-self: center;
 }
 .tree summary a.own.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A folder's name opens its view; the rest of its line (the caret) folds it. */
+.tree summary a.folder-name { display: inline; padding: 0 3px; margin: 0 -3px; border-radius: 4px; color: inherit; font-size: inherit; }
+.tree summary a.folder-name:hover { background: var(--surface-2); text-decoration: underline; }
+.tree summary a.folder-name.active { background: var(--accent-soft); color: var(--text); }
+/* Ignored files and folders (shown with the Ignored chip): not checked. */
+.tree a.ignored, .tree summary.ignored { color: var(--ignored); font-style: italic; }
+.tree summary a.own.ignored-tag { background: var(--ignored-soft); color: var(--ignored); font-style: normal; font-weight: 600; }
 
 /* Every course on the list: the open one first, the others folded */
 .tree .course > summary.course-name {
@@ -766,6 +773,8 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
   flex-wrap: wrap;
 }
 .reader-head h1 { margin: 0; font-size: 1.25rem; }
+/* An ignored file or folder says so under its title. */
+.ignored-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--ignored-soft); color: var(--text); font-size: 0.9rem; }
 .reader-body { padding: 24px 56px 96px 40px; } /* clear of the minimap and the note buttons */
 .reader-title { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
 .reader-head .chips { flex: 0 1 auto; }

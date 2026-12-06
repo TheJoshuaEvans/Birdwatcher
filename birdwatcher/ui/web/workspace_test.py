@@ -315,6 +315,75 @@ def test_a_file_opens_in_the_editor_from_its_header(tmp_path):
     assert 'class="notice error"' in html(response)
 
 
+# Ignoring files and folders
+
+WITH_IGNORED = {"filters": "1", "sev": ["error", "warning"], "ignored": "1"}
+
+
+def test_the_reader_part_holds_the_file_and_not_the_tree(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [BROKEN, SCRIPT])
+    part = html(client.get("/files/reader/", {"page": "docs/js/app.js"}))
+    assert "Odd word: retuns." in part
+    assert 'id="course-tree"' not in part and "data-page=" not in part
+
+
+def test_every_folders_name_opens_its_view_and_unfolds_it(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [SCRIPT])
+    body = html(client.get("/files/"))
+    summary = re.search(r"<summary[^>]*>.*?</summary>", body, re.DOTALL).group(0)
+    assert re.search(
+        r'<a class="folder-name[^"]*"[^>]*href="/files/\?page=docs&', summary
+    )
+    opened = html(client.get("/files/", {"page": "docs/js"}))
+    assert re.search(r'<details[^>]*\|docs/js" open>', opened)
+    assert "Ignore folder" in opened
+
+
+def test_a_file_and_a_folder_offer_to_be_ignored(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [SCRIPT, FOLDER_NOTE])
+    page = html(client.get("/files/reader/", {"page": "docs/js/app.js"}))
+    assert 'data-act="ignore-path"' in page and "Ignore file" in page
+    folder = html(client.get("/files/reader/", {"page": "docs/Labs"}))
+    assert "Ignore folder" in folder
+
+
+def test_an_ignored_folder_leaves_the_tree_unless_ignored_ones_are_shown(tmp_path):
+    client, state, _, _ = with_files(tmp_path, [BROKEN, SCRIPT])
+    response = client.post("/act/ignore-path/", {"path": "docs/js", "reason": "jQuery"})
+    assert "findings-changed" in triggers(response)
+    assert state.session.ignored_path("docs/js/app.js").reason == "jQuery"
+    body = html(client.get("/files/"))
+    assert tree_entry(body, "docs/js/app.js") is None
+    assert tree_entry(body, "docs/A.md")  # the rest is still there
+    shown = html(client.get("/files/", WITH_IGNORED))
+    # The folder comes back, tagged, opening to say why; nothing in it was
+    # read, so its files have nothing to show.
+    assert re.search(
+        r'class="own ignored-tag[^"]*" href="/files/\?page=docs(?:%2F|/)js', shown
+    )
+    assert tree_entry(shown, "docs/js/app.js") is None
+    assert "Ignored 1" in text_of(shown)  # the chip counts it
+
+
+def test_an_ignored_file_says_why_and_can_be_checked_again(tmp_path):
+    client, state, _, checks = with_files(tmp_path, [SCRIPT])
+    client.post("/act/ignore-path/", {"path": "docs/js", "reason": "jQuery"})
+    shown = text(client.get("/files/", {"page": "docs/js/app.js", **WITH_IGNORED}))
+    assert "Ignored" in shown and "jQuery" in shown and "docs/js" in shown
+    assert "Stop ignoring" in shown
+    assert "Ignore file" not in shown
+    client.post("/act/unignore-path/", {"path": "docs/js"})
+    settled(state)
+    assert state.session.path_ignores() == []
+    assert checks.skipped[-1] == ()
+
+
+def test_only_the_courses_own_paths_can_be_ignored(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [SCRIPT])
+    response = client.post("/act/ignore-path/", {"path": "../elsewhere"})
+    assert 'class="notice error"' in html(response)
+
+
 # Every course in Pages
 
 

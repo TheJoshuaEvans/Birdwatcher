@@ -37,7 +37,7 @@ STYLE_OR_SCRIPT = re.compile(
 )
 
 
-def site_pages(docs, suffixes=(".md",)):
+def site_pages(docs, suffixes=(".md",), skip=None):
     """
     The site's pages: every file under the site folder with one of the
     suffixes (by default its Markdown pages), except in the folders Jekyll
@@ -51,6 +51,9 @@ def site_pages(docs, suffixes=(".md",)):
         docs (Path): The site folder (core.course.site_folder).
         suffixes (Sequence[str]): The kinds of page wanted, lowercase with
             the dot, e.g. (".md", ".html").
+        skip (Callable[[Path], bool] | None): Leaves out each page it says
+            yes to (core.check.CheckContext.skips); None leaves out nothing
+            more.
 
     Returns:
         list[Path]: In path order.
@@ -60,6 +63,7 @@ def site_pages(docs, suffixes=(".md",)):
         for page in docs.rglob("*")
         if page.suffix.lower() in suffixes
         and page.is_file()
+        and not (skip and skip(page))
         and not any(
             part.startswith(("_", ".")) or part in JEKYLL_SKIPS or _is_saved(part)
             for part in page.relative_to(docs).parts[:-1]

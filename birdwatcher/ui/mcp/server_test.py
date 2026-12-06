@@ -13,11 +13,17 @@ from datetime import UTC, datetime
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 
-from birdwatcher.core.ignores import ignore_finding, save_ignores
+from birdwatcher.core.ignores import (
+    PATH_IGNORE_FILE,
+    ignore_finding,
+    ignore_path,
+    save_ignores,
+    save_path_ignores,
+)
 from birdwatcher.session.course_test import BROKEN, SECOND, make_course
 from birdwatcher.session.watch import Watches
 from birdwatcher.session.watch_test import SITE, STYLE, FakeCourse
-from birdwatcher.ui.mcp.server import build_server
+from birdwatcher.ui.mcp.server import INSTRUCTIONS, build_server
 
 WHEN = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
 TOOLS = {
@@ -129,6 +135,22 @@ def test_the_summary_counts_the_open_findings(tmp_path):
     [links] = summary["checks"]
     assert (links["id"], links["error"], links["fixable"]) == ("links", 1, 1)
     assert summary["failed_checks"] == []
+
+
+def test_the_summary_names_the_files_and_folders_not_checked(tmp_path):
+    server, _, course, settings = served(tmp_path)
+    when = datetime(2026, 12, 6, tzinfo=UTC)
+    save_path_ignores(
+        settings.with_name(PATH_IGNORE_FILE),
+        course,
+        [ignore_path("docs/A.md", "a copy of another site", when)],
+    )
+    summary = answer(call(server, "course_summary"))
+    assert summary["not_checked"] == [
+        {"path": "docs/A.md", "reason": "a copy of another site"}
+    ]
+    assert summary["open"]["error"] == 0  # BROKEN is in docs/A.md
+    assert "not_checked" in INSTRUCTIONS
 
 
 def test_findings_come_in_file_order_with_ready_edits(tmp_path):

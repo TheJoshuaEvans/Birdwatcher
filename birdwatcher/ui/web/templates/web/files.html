@@ -11,7 +11,7 @@
   </nav>
   <div class="reader-wrap">
     <main class="reader" id="reader" data-line="{{ line }}"
-          hx-get="{% url 'reader' %}?page={{ page|urlencode }}&{{ query }}" hx-trigger="findings-changed from:body" hx-swap="innerHTML">
+          hx-get="{% url 'reader' %}?{{ query }}" hx-trigger="findings-changed from:body" hx-swap="innerHTML">
       {% include "web/_reader.html" %}
     </main>
     <div class="minimap" id="minimap" aria-hidden="true" title="Click to jump there"><div class="minimap-view"></div></div>

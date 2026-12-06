@@ -38,7 +38,7 @@ class _Resolved:
     missing: str | None = None
 
 
-def check_links(repo_root, site_url):
+def check_links(repo_root, site_url, skip=None):
     """
     Find links and images in the site's Markdown and HTML pages that lead to
     nothing inside the site.
@@ -64,6 +64,8 @@ def check_links(repo_root, site_url):
         repo_root (Path): Root folder of the course repository.
         site_url (str | None): Published site address ending in "/", as from
             core.course.published_site_url, or None when it is not known.
+        skip (Callable[[Path], bool] | None): Files and folders not to read
+            (core.check.CheckContext.skips); None reads everything.
 
     Returns:
         list[Finding]: In file and line order, one error per dead target:
@@ -89,7 +91,7 @@ def check_links(repo_root, site_url):
         )
 
     findings = []
-    for page in site_pages(docs, suffixes=(".md", ".html")):
+    for page in site_pages(docs, suffixes=(".md", ".html"), skip=skip):
         is_html = page.suffix.lower() == ".html"
         for line, target in page_links(read_page(page), html=is_html):
             finding = _check_target(

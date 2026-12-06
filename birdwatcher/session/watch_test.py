@@ -20,7 +20,12 @@ from birdwatcher.core.activity_test import collecting, has_event
 from birdwatcher.core.check import Check
 from birdwatcher.core.config import Config, save_config
 from birdwatcher.core.findings import Finding, Fix, Severity
-from birdwatcher.core.ignores import ignore_finding, save_ignores
+from birdwatcher.core.ignores import (
+    ignore_finding,
+    ignore_path,
+    save_ignores,
+    save_path_ignores,
+)
 from birdwatcher.session import watch as watch_module
 from birdwatcher.session.course_test import BROKEN, SCKIT, SECOND, WAIT, make_course
 from birdwatcher.session.view import overview
@@ -55,6 +60,7 @@ class FakeCourse:
         self.failure = None
         self.version = 0
         self.fresh = []
+        self.skipped = []  # each "links" run's skipped paths
 
     def checks(self):
         return (
@@ -64,6 +70,7 @@ class FakeCourse:
 
     def _links(self, context):
         self.runs["links"] += 1
+        self.skipped.append(context.skipped)
         assert self.gate.wait(WAIT), "the test never opened the gate"
         if self.failure is not None:
             raise self.failure
@@ -92,6 +99,7 @@ def watched(tmp_path, fake=None):
         fake.checks(),
         link_look_up=fake.link_look_up,
         ignore_path=settings / "ignored.json",
+        path_ignore_path=settings / "ignored-paths.json",
         verdict_path=settings / "verdicts.json",
         fingerprint=fake.fingerprint,
     )
@@ -238,6 +246,32 @@ def test_ignores_made_in_the_web_app_later_are_respected(tmp_path):
     [ignored] = [item for item in snapshot.findings if item.ignore is not None]
     assert ignored.finding == BROKEN
     assert ignored.ignore.reason == "on purpose"
+
+
+def test_files_ignored_in_the_web_app_later_are_left_unchecked(tmp_path):
+    watch, fake, course, settings = watched(tmp_path)
+    watch.current()
+    path = settings / "ignored-paths.json"
+    lib = ignore_path("docs/A.md", "not mine", WHEN)
+    save_path_ignores(path, course, [lib])
+    touched(path)
+    snapshot, _ = watch.current()
+    assert BROKEN not in [item.finding for item in snapshot.findings]
+    assert fake.skipped[-1] == ("docs/A.md",)  # checked again, leaving it unread
+    assert snapshot.path_ignores == (lib,)
+
+
+def test_a_path_no_longer_ignored_is_read_again(tmp_path):
+    watch, fake, course, settings = watched(tmp_path)
+    path = settings / "ignored-paths.json"
+    save_path_ignores(path, course, [ignore_path("docs", "", WHEN)])
+    first, _ = watch.current()
+    assert first.findings == ()
+    save_path_ignores(path, course, [])
+    touched(path)
+    snapshot, _ = watch.current()
+    assert fake.skipped[-1] == ()
+    assert BROKEN in [item.finding for item in snapshot.findings]
 
 
 def test_an_ai_verdict_decides_a_spelling_errors_fix(tmp_path):
@@ -407,8 +441,10 @@ WRITERS = {
     "save_config",
     "save_fixed",
     "save_ignores",
+    "save_path_ignores",
     "save_verdicts",
     "ignore_finding",
+    "ignore_path",
 }
 
 

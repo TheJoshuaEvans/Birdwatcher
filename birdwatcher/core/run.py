@@ -134,6 +134,7 @@ def run_checks(
     on_event=None,
     should_stop=None,
     look_up_links=None,
+    skipped=(),
 ):
     """
     Run checks over a course folder and collect the results.
@@ -159,6 +160,10 @@ def run_checks(
             at each progress report whether to stop; None never stops.
         look_up_links (Callable | None): Given to each check as
             CheckContext.look_up_links; None keeps checks off the network.
+        skipped (Sequence[str]): Files and folders not to check (paths
+            relative to the course folder, as CheckContext.skipped): given to
+            each check, and nothing found in them is kept, whatever a check
+            reports.
 
     Returns:
         RunResult: The results, stamped with the time the run started.
@@ -177,11 +182,17 @@ def run_checks(
             site_url=site_url,
             report_progress=partial(_report_progress, check, notify, stopping),
             look_up_links=look_up_links,
+            skipped=tuple(skipped),
         )
         notify(CheckStarted(check))
         start = time.perf_counter()
         try:
             findings, error = tuple(check.run(context)), None
+            findings = tuple(
+                finding
+                for finding in findings
+                if not context.skips(context.root / finding.path)
+            )
         except CheckStopped:
             _log.info(
                 "check %s stopped after %.1f s", check.id, time.perf_counter() - start

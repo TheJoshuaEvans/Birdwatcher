@@ -35,12 +35,39 @@ class CheckContext:
         look_up_links: Asks web servers about addresses, as
             core.web.look_up_links(addresses, report_progress) does; None
             when the network is not to be used.
+        skipped: Files and folders not to check at all (relative to root,
+            with forward slashes; a folder covers everything in it): checks
+            leave them unread (see skips). They still exist, so a link to one
+            still leads somewhere.
     """
 
     root: Path
     site_url: str | None
     report_progress: Callable[..., None] = ignore_progress
     look_up_links: Callable[..., dict] | None = None
+    skipped: tuple = ()
+
+    def skips(self, path):
+        """
+        Whether a file or folder is not to be checked (see skipped).
+
+        Args:
+            path (Path): A path inside root.
+
+        Returns:
+            bool: True for a skipped path or anything in a skipped folder;
+                False outside root.
+        """
+        if not self.skipped:
+            return False
+        try:
+            relative = Path(path).relative_to(self.root).as_posix()
+        except ValueError:
+            return False
+        return any(
+            relative == skipped or relative.startswith(f"{skipped}/")
+            for skipped in self.skipped
+        )
 
 
 @dataclass(frozen=True)

@@ -18,7 +18,7 @@ ALT_ATTRIBUTE = re.compile(r"\balt\s*=", re.IGNORECASE)
 SOURCE_ATTRIBUTE = re.compile(r"""\bsrc\s*=\s*(["'])(.*?)\1""", re.IGNORECASE)
 
 
-def check_images(repo_root):
+def check_images(repo_root, skip=None):
     """
     Find images that have no alternative text.
 
@@ -30,6 +30,8 @@ def check_images(repo_root):
 
     Args:
         repo_root (Path): Root folder of the course repository.
+        skip (Callable[[Path], bool] | None): Files and folders not to read
+            (core.check.CheckContext.skips); None reads everything.
 
     Returns:
         list[Finding]: A warning per image, at its line, in path and line
@@ -41,7 +43,7 @@ def check_images(repo_root):
     if not docs.is_dir():
         return []
     findings = []
-    for page in site_pages(docs):
+    for page in site_pages(docs, skip=skip):
         path = page.relative_to(repo_root).as_posix()
         for number, line in enumerate(prose_lines(read_page(page)), start=1):
             for source in _images_without_alt(line):

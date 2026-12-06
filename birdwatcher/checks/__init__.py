@@ -33,7 +33,9 @@ ALL_CHECKS = (
             "click them land at the top of the page instead of the section. The "
             "site's link checker does not look at the part after '#'."
         ),
-        run=lambda context: anchors.check_anchors(context.root, context.site_url),
+        run=lambda context: anchors.check_anchors(
+            context.root, context.site_url, skip=context.skips
+        ),
     ),
     Check(
         id=numbering.CHECK,
@@ -44,7 +46,7 @@ ALL_CHECKS = (
             "behind when labs were renumbered or reorganized, and students may "
             "open the wrong one."
         ),
-        run=lambda context: numbering.check_numbering(context.root),
+        run=lambda context: numbering.check_numbering(context.root, skip=context.skips),
     ),
     Check(
         id=labels.CHECK,
@@ -54,7 +56,7 @@ ALL_CHECKS = (
             "a code block, left over from copying code out of an editor. It shows on "
             "the page as a stray word."
         ),
-        run=lambda context: labels.check_labels(context.root),
+        run=lambda context: labels.check_labels(context.root, skip=context.skips),
     ),
     Check(
         id=headings.CHECK,
@@ -64,7 +66,7 @@ ALL_CHECKS = (
             "by an h4). Screen readers navigate pages by their headings, and a "
             "skipped level makes it look as if a section is missing."
         ),
-        run=lambda context: headings.check_headings(context.root),
+        run=lambda context: headings.check_headings(context.root, skip=context.skips),
     ),
     Check(
         id=images.CHECK,
@@ -73,7 +75,7 @@ ALL_CHECKS = (
             "Images with no alternative text, which screen readers cannot describe "
             "and which show as nothing when they fail to load."
         ),
-        run=lambda context: images.check_images(context.root),
+        run=lambda context: images.check_images(context.root, skip=context.skips),
     ),
     Check(
         id=frontmatter.CHECK,
@@ -82,7 +84,9 @@ ALL_CHECKS = (
             "Published pages without a title, description or author in their front "
             "matter. The site uses the title for the breadcrumb and browser tab."
         ),
-        run=lambda context: frontmatter.check_front_matter(context.root),
+        run=lambda context: frontmatter.check_front_matter(
+            context.root, skip=context.skips
+        ),
     ),
     Check(
         id=links.CHECK,
@@ -92,7 +96,9 @@ ALL_CHECKS = (
             "pages and files, paths outside the site, and paths whose letter case "
             "only works on Windows and macOS (the site's server tells them apart)."
         ),
-        run=lambda context: links.check_links(context.root, context.site_url),
+        run=lambda context: links.check_links(
+            context.root, context.site_url, skip=context.skips
+        ),
     ),
     Check(
         id=python_style.CHECK,
@@ -103,7 +109,9 @@ ALL_CHECKS = (
             "graded on. Unused imports, undefined names and syntax errors are "
             "warnings; the rest is style."
         ),
-        run=lambda context: python_style.check_python_style(context.root),
+        run=lambda context: python_style.check_python_style(
+            context.root, skipped=context.skipped
+        ),
     ),
     Check(
         id=spelling.CHECK,
@@ -114,7 +122,7 @@ ALL_CHECKS = (
             "Checker does. The course's own words live in its cspell.json, which "
             "both tools read; add one with a. British spellings are noted too."
         ),
-        run=lambda context: spelling.check_spelling(context.root),
+        run=lambda context: spelling.check_spelling(context.root, skip=context.skips),
     ),
     Check(
         id=external_links.CHECK,
@@ -130,6 +138,7 @@ ALL_CHECKS = (
             context.site_url,
             context.look_up_links,
             context.report_progress,
+            skip=context.skips,
         ),
         network=True,
     ),

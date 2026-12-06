@@ -33,7 +33,7 @@ class OfflineError(ConnectionError):
 
 
 def check_external_links(
-    repo_root, site_url, look_up=None, report_progress=ignore_progress
+    repo_root, site_url, look_up=None, report_progress=ignore_progress, skip=None
 ):
     """
     Ask about every http and https address the site's Markdown and HTML pages
@@ -52,6 +52,8 @@ def check_external_links(
             {address: core.web.LinkStatus}, as core.web.look_up_links does.
             None means no network: nothing is asked and nothing reported.
         report_progress (Callable): Passed to look_up.
+        skip (Callable[[Path], bool] | None): Files and folders not to read
+            (core.check.CheckContext.skips); None reads everything.
 
     Returns:
         list[Finding]: In file and line order, one per link, by the final
@@ -77,7 +79,7 @@ def check_external_links(
         return []
     excluded = _exclusions(repo_root)
     links = []  # (page, line, target, address)
-    for page in site_pages(docs, suffixes=(".md", ".html")):
+    for page in site_pages(docs, suffixes=(".md", ".html"), skip=skip):
         is_html = page.suffix.lower() == ".html"
         for line, target in page_links(read_page(page), html=is_html):
             address = target.partition("#")[0]

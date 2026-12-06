@@ -39,7 +39,9 @@ edits with your own tools, and the instructor reviews them before committing.
 - Answers re-check the files whenever they changed, and say what changed
   (`changes`), so you can confirm an edit worked. recheck also asks web
   sites about links to other sites.
-- Leave ignored findings alone: the instructor decided to keep them.
+- Leave ignored findings alone: the instructor decided to keep them. The
+  files and folders in `not_checked` (course_summary) are not checked at
+  all, someone else's code kept in the course, say: leave them alone too.
 - A fix from an AI verdict (`fix_source: ai-verdict`) is a model's opinion:
   mention it to the instructor.
 - Lines are 1-based; paths are relative to `course_dir`. A finding's id stays
@@ -69,7 +71,8 @@ def build_server(watches):
     The MCP server, with its tools:
 
     - course_summary(course?): counts by severity and check, the pages with
-      the most to fix, failed checks, when it was checked.
+      the most to fix, failed checks, the paths not checked, when it was
+      checked.
     - list_findings(course?, path?, check?, min_severity="warning",
       fixable_only=False, include_ignored=False, offset=0, limit=50): findings
       in file and line order, each with its ready `edits` when fixable.
@@ -116,7 +119,8 @@ def build_server(watches):
     async def course_summary(course: course_param = None) -> CallToolResult:
         """What Birdwatcher finds in the course: open findings by severity and
         by check, how many have a fix ready, how many are ignored, the pages
-        with the most to fix, checks that failed, and when it was checked."""
+        with the most to fix, checks that failed, the files and folders not
+        checked at all (not_checked), and when it was checked."""
 
         def work():
             return _summary(*watches.get(course).current())
@@ -291,6 +295,10 @@ def _summary(snapshot, changes):
         ],
         "failed_checks": [
             {"id": id_, "error": error} for id_, error in snapshot.failed
+        ],
+        "not_checked": [
+            {"path": ignore.path, "reason": ignore.reason}
+            for ignore in snapshot.path_ignores
         ],
     }
     return _with_freshness(data, changes)

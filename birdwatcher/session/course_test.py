@@ -78,8 +78,8 @@ class Checks:
     Stands in for check_course with real checks run by run_checks: "links"
     finds `links` (changeable between runs); with `slow` given, a slow check
     reports progress (3 of 10, at en.wikipedia.org) until `gate` is set, then
-    finds `slow`. Records each run's should_stop and fresh; `failure`, when
-    set, is raised instead of checking.
+    finds `slow`. Records each run's should_stop, fresh and skipped paths;
+    `failure`, when set, is raised instead of checking.
     """
 
     def __init__(self, links=(BROKEN,), slow=None):
@@ -87,19 +87,26 @@ class Checks:
         self.slow = None if slow is None else list(slow)
         self.gate = threading.Event()
         self.gate.set()
-        self.stops, self.fresh = [], []
+        self.stops, self.fresh, self.skipped = [], [], []
         self.failure = None
 
-    def __call__(self, course_dir, on_event=None, should_stop=None, fresh=False):
+    def __call__(
+        self, course_dir, on_event=None, should_stop=None, fresh=False, skipped=()
+    ):
         self.stops.append(should_stop)
         self.fresh.append(fresh)
+        self.skipped.append(tuple(skipped))
         if self.failure is not None:
             raise self.failure
         checks = [Check("links", LINKS_TITLE, "d", lambda context: list(self.links))]
         if self.slow is not None:
             checks.append(Check("slow", SLOW_TITLE, "d", self._slow))
         return run_checks(
-            course_dir, checks, on_event=on_event, should_stop=should_stop
+            course_dir,
+            checks,
+            on_event=on_event,
+            should_stop=should_stop,
+            skipped=skipped,
         )
 
     def _slow(self, context):
@@ -164,6 +171,7 @@ def make_session(tmp_path, checks=None, chat=None, course=None):
         checks or Checks(),
         fix_log_path=settings / "fixes.json",
         ignore_path=settings / "ignored.json",
+        path_ignore_path=settings / "ignored-paths.json",
         verdict_path=settings / "verdicts.json",
         send_chat=chat,
         now=lambda: WHEN,
@@ -385,6 +393,57 @@ def test_fixed_and_unknown_findings_cannot_be_ignored_or_fixed(tmp_path):
         assert action("nosuchfinding").level == ERROR
 
 
+# Ignoring files and folders
+
+
+def test_ignoring_a_folder_hides_what_is_in_it_and_skips_it_from_then_on(tmp_path):
+    checks = Checks([BROKEN, SECOND])
+    session = checked(make_session(tmp_path, checks))
+    notice = session.ignore_path("docs\\", "  not mine ")
+    assert notice.level != ERROR
+    assert rows_of(session) == []  # at once, before any check
+    [ignore] = session.path_ignores()
+    assert (ignore.path, ignore.reason) == ("docs", "not mine")
+    assert session.ignored_path("docs/A.md") == ignore
+    assert session.ignored_path("other.md") is None
+    checked(session)
+    assert checks.skipped[-1] == ("docs",)  # the next check leaves it unread
+    again = make_session(tmp_path, checks, course=session.course_dir)
+    assert [i.path for i in again.path_ignores()] == ["docs"]  # remembered
+
+
+def test_ignoring_a_file_hides_only_that_file(tmp_path):
+    session = checked(make_session(tmp_path, Checks([BROKEN, SECOND])))
+    session.ignore_path("docs/A.md")
+    assert rows_of(session) == [("Second problem.", OPEN)]
+
+
+def test_stopping_ignoring_a_path_checks_again(tmp_path):
+    checks = Checks([BROKEN])
+    session = checked(make_session(tmp_path, checks))
+    session.ignore_path("docs")
+    assert session.unignore_path("docs").level != ERROR
+    assert session.wait(WAIT)
+    assert session.path_ignores() == []
+    assert checks.skipped[-1] == ()  # checked again, everything read
+    assert rows_of(session) == [("Broken link.", OPEN)]
+
+
+@pytest.mark.parametrize("path", ["", ".", "../elsewhere", "docs/missing.md"])
+def test_only_the_courses_own_files_and_folders_can_be_ignored(tmp_path, path):
+    session = checked(make_session(tmp_path))
+    assert session.ignore_path(path).level == ERROR
+    assert session.path_ignores() == []
+
+
+def test_ignoring_a_path_twice_or_unknown_paths_change_nothing(tmp_path):
+    session = checked(make_session(tmp_path))
+    session.ignore_path("docs")
+    assert session.ignore_path("docs/A.md").level == ERROR  # already covered
+    assert session.unignore_path("docs/A.md").level == ERROR  # not an ignore
+    assert [i.path for i in session.path_ignores()] == ["docs"]
+
+
 # The course's dictionary
 
 
@@ -516,6 +575,9 @@ def test_what_a_session_does_is_activity(tmp_path):
         session.clear(BROKEN.id)
         session.ignore(SECOND.id, "on purpose")
         session.unignore(SECOND.id)
+        session.ignore_path("docs/B.md", "not mine")
+        session.unignore_path("docs/B.md")
+        assert session.wait(WAIT)
         session.ask_ai([SCKIT.id], connection())
         assert session.wait(WAIT)
         session.add_word(SCKIT.id)
@@ -528,6 +590,8 @@ def test_what_a_session_does_is_activity(tmp_path):
         (FIX, "cleared the fix of"),
         (IGNORE, "ignored links docs/B.md"),
         (IGNORE, "un-ignored links docs/B.md"),
+        (IGNORE, "ignoring docs/B.md, reason: not mine"),
+        (IGNORE, "checking docs/B.md again"),
         (AI, f"asking {AI_MODEL}"),
         (AI, "verdict"),
         (WORD, "added 'sckit'"),

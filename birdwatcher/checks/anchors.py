@@ -69,7 +69,7 @@ def heading_id(text):
     return re.sub(r"[ \t]", "-", text)
 
 
-def check_anchors(repo_root, site_url):
+def check_anchors(repo_root, site_url, skip=None):
     """
     Find links in the site's Markdown pages whose #section does not exist.
 
@@ -88,6 +88,8 @@ def check_anchors(repo_root, site_url):
         repo_root (Path): Root folder of the course repository.
         site_url (str | None): Published site address, as from
             core.course.published_site_url, or None when it is not known.
+        skip (Callable[[Path], bool] | None): Files and folders not to read
+            (core.check.CheckContext.skips); None reads everything.
 
     Returns:
         list[Finding]: One error per broken link, at the link's line, naming the
@@ -111,7 +113,7 @@ def check_anchors(repo_root, site_url):
         return anchors_by_page[page]
 
     findings = []
-    for page in site_pages(docs):
+    for page in site_pages(docs, skip=skip):
         for line_number, target in page_links(read_page(page)):
             resolved = _resolve(page, target, docs, site_url)
             if resolved is None:

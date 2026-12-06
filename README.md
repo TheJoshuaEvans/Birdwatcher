@@ -55,7 +55,7 @@ What is left to do in the course: how many findings need a look, **quick wins** 
 
 ### Files
 
-The course as its readers see it. Pick a file from the tree on the left (the box above it finds a file by name; each shows how many findings it has). The tree holds the site's Markdown pages, by name, and every other file with findings (code, HTML, styles, notebooks), by its full name in a quieter colour; a folder with findings about itself (a renumbering leftover, say) has its own count, which opens them. A page is shown as the published site shows it: headings, tables of contents for a `[TOC]` line, footnotes linked both ways, and Mermaid diagrams. Every block with a finding is coloured by its worst one, with its notes in the margin beside it: each note has the buttons for what can be done with it (**Fix**, **Undo**, **Clear**, **Ignore**, **Stop ignoring**, **Add word**, **Ask AI**, **Open**). Other text files are shown as source, line by line with their numbers, with their notes beside them the same way; a notebook, a picture or a file too long to read in the page shows its notes only. **Open in editor** (`e`) opens the file at its top (a folder in your file browser).
+The course as its readers see it. Pick a file from the tree on the left (the box above it finds a file by name; each shows how many findings it has). The tree holds the site's Markdown pages, by name, and every other file with findings (code, HTML, styles, notebooks), by its full name in a quieter colour; a folder's name opens the folder (its triangle folds it), with its findings about itself (a renumbering leftover, say), which also show as a count on its line. A page is shown as the published site shows it: headings, tables of contents for a `[TOC]` line, footnotes linked both ways, and Mermaid diagrams. Every block with a finding is coloured by its worst one, with its notes in the margin beside it: each note has the buttons for what can be done with it (**Fix**, **Undo**, **Clear**, **Ignore**, **Stop ignoring**, **Add word**, **Ask AI**, **Open**). Other text files are shown as source, line by line with their numbers, with their notes beside them the same way; a notebook, a picture or a file too long to read in the page shows its notes only. **Open in editor** (`e`) opens the file at its top (a folder in your file browser).
 
 The **chips** above the page show or hide errors, warnings and info (each with how many; Birdwatcher remembers the choice, and starts with errors and warnings) and fixed and ignored findings. A minimap beside the page marks where its notes are (click it to jump there), and the arrow buttons, or `n` and `p`, step to the next and previous note. **View on site** (`w`) opens the page on the published site. When the page has spelling errors the AI has not judged yet, **Ask AI about N spelling errors** asks about them all at once, after showing what it would take.
 
@@ -66,6 +66,8 @@ When a check knows the fix, the finding shows it as a before and after. Fixing e
 ### Ignoring
 
 Any finding can be ignored, with an optional reason ("kept for last term's students"). Ignored findings leave their page (the **Ignored** chip shows them again, with their reasons) and can be brought back. Ignores are remembered per course folder in `ignored.json` next to the settings. An ignore matches a finding by its check, file and message rather than its line, so it still applies after lines are added or removed above it.
+
+A whole file or folder can be ignored too: **Ignore file…** or **Ignore folder…** in its header, with an optional reason ("jQuery 3.2.1, not ours"). This is for code that is not the course's own, such as a library copied in to run a page, or a stylesheet another tool wrote. Birdwatcher stops reading it altogether: nothing in it is reported, here or to an AI assistant, and checking gets faster (ignoring the Ace editor's 175 files in CIS 195 takes away about 7,000 findings and two thirds of the checking time). Links to it still count as working. Ignored files and folders leave the tree; the **Ignored** chip shows them again, and an ignored one's page says why, with **Stop ignoring**, which checks it again. They are remembered per course folder in `ignored-paths.json` next to the settings.
 
 ### Asking the AI
 
@@ -156,7 +158,7 @@ The course is the folder your assistant works in, when that is a course; otherwi
 
 | Tool | Gives the assistant |
 |---|---|
-| `course_summary` | Open findings by severity and by check, how many have a fix ready, how many are ignored, the pages with the most to fix |
+| `course_summary` | Open findings by severity and by check, how many have a fix ready, how many are ignored, the pages with the most to fix, and the files and folders not checked |
 | `list_findings` | Findings in file and line order, by file or folder, check or severity, each fixable one with its exact edits |
 | `show_findings` | One or more findings in full: the file, the line and the lines around it, the fix, the AI's verdict on a spelling error, the published page |
 | `recheck` | A new check, including the links to other sites (the only tool that uses the network) |
@@ -182,6 +184,7 @@ Everything Birdwatcher keeps is in its own folders, never in a course (except th
 | API keys saved with **Save key**, one per provider | The system keyring, under the service name `birdwatcher` |
 | Fixed findings, per course folder | `fixes.json`, next to the settings |
 | Ignored findings and their reasons, per course folder | `ignored.json`, next to the settings |
+| Ignored files and folders and their reasons, per course folder | `ignored-paths.json`, next to the settings |
 | Answers from web sites, for a day | `links.json`, next to the settings |
 | The AI's spelling verdicts, per course folder | `spelling-verdicts.json`, next to the settings |
 | The activity log (see below) | `birdwatcher.log`, next to the settings, with up to two older copies (`.1`, `.2`) |

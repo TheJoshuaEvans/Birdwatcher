@@ -9,7 +9,29 @@
     {% if kind and kind != "missing" %}<button type="button" class="small" data-act="open-file" hx-post="{% url 'act-open-file' %}" hx-vals='{"path": "{{ page|escapejs }}"}' hx-swap="none" title="{{ page }} (e)">{% if kind == "folder" %}Show the folder{% else %}Open in editor{% endif %}</button>{% endif %}
     {% if site_url %}<a class="button small" data-act="view-site" href="{{ site_url }}" target="_blank" rel="noopener noreferrer" title="{{ site_url }} (w)">View on site ↗</a>{% endif %}
     {% if unasked %}<button type="button" class="small" data-open-dialog="ask-dialog">Ask AI about {{ unasked }} spelling error{{ unasked|pluralize }}</button>{% endif %}
+    {% if kind and kind != "missing" and not ignored %}<button type="button" class="small quiet" data-act="ignore-path" data-open-dialog="ignore-path-dialog" title="Stop checking it: someone else's code kept in the course, say">Ignore {% if kind == "folder" %}folder{% else %}file{% endif %}…</button>{% endif %}
   </div>
+  {% if ignored %}
+  <div class="ignored-line">
+    <span class="badge ignored">IGNORED</span>
+    <span>Not checked{% if ignored.path != page %}, with the folder <code>{{ ignored.path }}</code>{% endif %}. {{ ignored.reason|default:"No reason given." }} <span class="muted small">Since {{ ignored.ignored_at|date:"Y-m-d" }}.</span></span>
+    <button type="button" class="small" hx-post="{% url 'act-unignore-path' %}" hx-vals='{"path": "{{ ignored.path|escapejs }}"}' hx-swap="none">Stop ignoring</button>
+  </div>
+  {% elif kind and kind != "missing" %}
+  <dialog id="ignore-path-dialog" class="dialog">
+    <form hx-post="{% url 'act-ignore-path' %}" hx-swap="none" hx-on::after-request="this.closest('dialog').close()">
+      <input type="hidden" name="path" value="{{ page }}">
+      <h2>Ignore {% if kind == "folder" %}this folder{% else %}this file{% endif %}?</h2>
+      <p>Birdwatcher stops checking <code>{{ page }}</code>{% if kind == "folder" %} and everything in it{% endif %}: nothing in it is reported, here or to your AI assistant. Links to it still count as working. You can check it again at any time.</p>
+      <label for="ignore-path-reason">Why (optional)</label>
+      <input type="text" id="ignore-path-reason" name="reason" placeholder="jQuery 3.2.1, not ours" autocomplete="off">
+      <div class="actions">
+        <button type="submit" class="primary">Ignore</button>
+        <button type="button" data-close-dialog>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
   {% if unasked %}
   <dialog id="ask-dialog" class="dialog">
     <form hx-post="{% url 'act-ask' %}" hx-vals='{"page": "{{ page|escapejs }}"}' hx-swap="none" hx-on::after-request="this.closest('dialog').close()">
@@ -40,9 +62,10 @@
   {% if rows is None %}
   <div class="notes-only">
     {% if missing %}<p class="empty">That file is not in the course (it may have been moved or deleted).</p>
+    {% elif ignored %}<p class="muted">Nothing in it is checked.</p>
     {% elif kind == "folder" %}<p class="muted">Notes about this folder:</p>
     {% else %}<p class="muted">This file cannot be shown here (a notebook, a picture, or too long). Its notes:</p>{% endif %}
-    {% for item in notes %}{% include "web/_note.html" %}{% empty %}{% if not missing %}<p class="muted">No notes on it.</p>{% endif %}{% endfor %}
+    {% for item in notes %}{% include "web/_note.html" %}{% empty %}{% if not missing and not ignored %}<p class="muted">No notes on it.</p>{% endif %}{% endfor %}
   </div>
   {% else %}
     {% if loose %}<div class="block-row"><div class="block-gap muted small">Notes about the whole file</div><div class="notes">{% for item in loose %}{% include "web/_note.html" %}{% endfor %}</div></div>{% endif %}

@@ -30,6 +30,7 @@ from birdwatcher.core.ai import AiError
 from birdwatcher.core.config import DEFAULT_SHOWN_SEVERITIES
 from birdwatcher.core.course import published_page_url
 from birdwatcher.core.findings import Severity
+from birdwatcher.core.ignores import covering
 from birdwatcher.session.app import Choice
 from birdwatcher.session.course import ERROR, WARNING, Notice
 from birdwatcher.session.pages import course_pages, page_blocks, source_blocks
@@ -281,23 +282,41 @@ def act_fix_check(request):
 # Files
 
 
-def _tree_files(course_dir, found):
+def _tree_files(course_dir, found, path_ignores=(), show_ignored=False):
     """
     What the tree shows: the site's Markdown pages and every other file with
     findings, in path order, and apart from them the folders with findings
-    of their own.
+    of their own. Ignored files and folders (core.ignores.PathIgnore) and
+    what is in them are left out, unless they are shown, when the ignored
+    paths themselves are added.
 
     Args:
         course_dir (Path): The course folder.
         found (Iterable[str]): The paths with findings, in any state.
+        path_ignores (Sequence[PathIgnore]): The course's path ignores.
+        show_ignored (bool): Whether ignored paths are shown.
 
     Returns:
         tuple[list[str], set[str]]: The files, and the folders.
     """
+    course_dir = Path(course_dir)
     files, folders = set(course_pages(course_dir)), set()
-    for path in found:
-        (folders if (Path(course_dir) / path).is_dir() else files).add(path)
+    paths = set(found)
+    if show_ignored:
+        paths.update(ignore.path for ignore in path_ignores)
+    for path in paths:
+        (folders if (course_dir / path).is_dir() else files).add(path)
+    if not show_ignored:
+        files = {f for f in files if covering(f, path_ignores) is None}
+        folders = {f for f in folders if covering(f, path_ignores) is None}
     return sorted(files), folders
+
+
+def _file_tree(course_dir, found, counts, tones, current, path_ignores, filters):
+    """The tree of a course's files (_tree_files, then _tree), as the filters
+    show it."""
+    files, folders = _tree_files(course_dir, found, path_ignores, filters.show_ignored)
+    return _tree(files, counts, tones, current, folders, path_ignores)
 
 
 def _is_page(path):
@@ -310,10 +329,13 @@ def _shown_name(path):
     return name[: -len(".md")] if _is_page(name) else name
 
 
-def _tree(files, counts, tones, current, folders=()):
+def _tree(files, counts, tones, current, folders=(), path_ignores=()):
     """The files as nested folders: {"name", "path", "folders", "files",
-    "total", "own", "tone", "current"}; a folder's own count and tone are its
-    findings about itself (those in `folders`)."""
+    "total", "own", "tone", "current", "ignored", "ignored_here"}; a folder's
+    own count and tone are its findings about itself (those in `folders`);
+    "ignored" marks a file or folder a path ignore covers, "ignored_here" the
+    folder that is ignored itself."""
+    ignored_paths = {ignore.path for ignore in path_ignores}
 
     def folder_node(path):
         return {
@@ -345,6 +367,7 @@ def _tree(files, counts, tones, current, folders=()):
                 "count": counts.get(path, 0),
                 "tone": tones.get(path, ""),
                 "current": path == current,
+                "ignored": covering(path, path_ignores) is not None,
             }
         )
 
@@ -356,6 +379,10 @@ def _tree(files, counts, tones, current, folders=()):
         node["own"] = counts.get(node["path"], 0) if node["path"] else 0
         node["tone"] = tones.get(node["path"], "")
         node["current"] = bool(node["path"]) and node["path"] == current
+        node["ignored"] = (
+            bool(node["path"]) and covering(node["path"], path_ignores) is not None
+        )
+        node["ignored_here"] = node["path"] in ignored_paths
         node["total"] = (
             node["own"]
             + sum(f["count"] for f in node["files"])
@@ -397,11 +424,15 @@ def _others_context(state, filters, refresh=True):
                 tone = IGNORED if item.ignore is not None else finding.severity.value
                 counts[finding.path] = counts.get(finding.path, 0) + 1
                 tones[finding.path] = worst([tones.get(finding.path, ""), tone])
-            files, folders = _tree_files(
+            tree = _file_tree(
                 other.course_dir,
                 (item.finding.path for item in other.snapshot.findings),
+                counts,
+                tones,
+                None,
+                other.snapshot.path_ignores,
+                filters,
             )
-            tree = _tree(files, counts, tones, None, folders)
             node.update(tree=tree, total=tree["total"], tone=worst(tones.values()))
         others.append(node)
     return {
@@ -482,10 +513,15 @@ def course_tree(request):
     filters = filters_from(request.GET, state)
     rows, _, counts, tones = _notes(state.session, filters)
     page = request.GET.get("page", "")
-    files, folders = _tree_files(
-        state.session.course_dir, (row.finding.path for row in rows)
+    tree = _file_tree(
+        state.session.course_dir,
+        (row.finding.path for row in rows),
+        counts,
+        tones,
+        page,
+        state.session.path_ignores(),
+        filters,
     )
-    tree = _tree(files, counts, tones, page, folders)
     return render(
         request,
         "web/_course_tree.html",
@@ -507,14 +543,24 @@ def _course_naming(state):
     }
 
 
-def _reader_context(state, params):
+def _reader_context(state, params, with_tree=False):
+    """The reader's context (a file or folder and its notes); with_tree adds
+    the tree and the other courses, for the whole page."""
     session = state.session
     filters = filters_from(params, state)
     rows, notes, counts, tones = _notes(session, filters)
-    files, folders = _tree_files(session.course_dir, (row.finding.path for row in rows))
-    page = params.get("page") or max(
-        [*files, *folders], key=lambda p: counts.get(p, 0), default=""
-    )
+    path_ignores = session.path_ignores()
+    page = params.get("page", "")
+    if with_tree or not page:
+        files, folders = _tree_files(
+            session.course_dir,
+            (row.finding.path for row in rows),
+            path_ignores,
+            filters.show_ignored,
+        )
+        page = page or max(
+            [*files, *folders], key=lambda p: counts.get(p, 0), default=""
+        )
     mine = sorted(
         (row for row in notes if row.finding.path == page),
         key=lambda row: (row.finding.line or 0, row.finding.check),
@@ -540,18 +586,23 @@ def _reader_context(state, params):
             for severity in Severity
         ],
         "fixed_count": sum(1 for row in rows if row.state == FIXED),
-        "ignored_count": sum(1 for row in rows if row.state == IGNORED),
+        "ignored_count": sum(1 for row in rows if row.state == IGNORED)
+        + len(path_ignores),
+        "ignored": session.ignored_path(page) if page else None,
         "line": params.get("line", ""),
         "site_url": published_page_url(session.course_dir, page)
         if kind == PAGE
         else None,
-        "tree": _tree(files, counts, tones, page, folders),
-        **_others_context(state, filters),
-        **_course_naming(state),
         "notes": items,
         "missing": kind == MISSING,
         **_ask_context(state, page),
     }
+    if with_tree:
+        context.update(
+            tree=_tree(files, counts, tones, page, folders, path_ignores),
+            **_others_context(state, filters),
+            **_course_naming(state),
+        )
     if blocks is None:
         context["rows"] = None
         return context
@@ -643,13 +694,14 @@ def files(request):
     _open_listed_course(state, request.GET.get("course"))
     if state.session is None:
         return _no_course()
-    context = _reader_context(state, request.GET)
+    context = _reader_context(state, request.GET, with_tree=True)
     context.update({"rail": "files", "notices": take_notices()})
     return render(request, "web/files.html", context)
 
 
 def reader(request):
-    """A page and its notes, fetched again when the findings change."""
+    """A file or folder and its notes: fetched when a file is chosen in the
+    tree, and again when the findings change."""
     state = app_state()
     if state.session is None:
         return _no_course()

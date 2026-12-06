@@ -29,7 +29,17 @@ from birdwatcher.core.activity import AI, CHECK, FIX, IGNORE, UNDO, WORD, activi
 from birdwatcher.core.dictionary import DictionaryError, add_words
 from birdwatcher.core.fix_log import FixedFinding, load_fixed, save_fixed
 from birdwatcher.core.fixes import FixError, apply_fix, undo_fix
-from birdwatcher.core.ignores import ignore_finding, load_ignores, save_ignores
+from birdwatcher.core.ignores import (
+    covering,
+    ignore_finding,
+    load_ignores,
+    load_path_ignores,
+    save_ignores,
+    save_path_ignores,
+)
+from birdwatcher.core.ignores import (
+    ignore_path as make_path_ignore,
+)
 from birdwatcher.core.run import CheckFinished, CheckProgress, CheckStarted, RunResult
 from birdwatcher.session.rows import FIXED, IGNORED, OPEN, Row, row_order
 
@@ -168,6 +178,8 @@ class CourseSession:
             called on a background thread. May raise.
         fix_log_path (Path): The fix log (core.fix_log).
         ignore_path (Path): The ignore list (core.ignores).
+        path_ignore_path (Path | None): The files and folders not checked
+            (core.ignores.PathIgnore); None keeps them in memory only.
         verdict_path (Path | None): Where AI verdicts are kept
             (spelling_triage.save_verdicts); None keeps them in memory only.
         send_chat (Callable[[Connection, list[dict]], Reply] | None): Sends a
@@ -185,6 +197,7 @@ class CourseSession:
         *,
         fix_log_path,
         ignore_path,
+        path_ignore_path=None,
         verdict_path=None,
         send_chat=None,
         now=_now,
@@ -194,6 +207,7 @@ class CourseSession:
         self._check = check
         self._fix_log_path = fix_log_path
         self._ignore_path = ignore_path
+        self._path_ignore_path = path_ignore_path
         self._verdict_path = verdict_path
         self._send_chat = send_chat
         self._now = now
@@ -215,6 +229,11 @@ class CourseSession:
         # What was done with the findings
         self._fixed = load_fixed(fix_log_path, self.course_dir)
         self._ignores = load_ignores(ignore_path, self.course_dir)
+        self._path_ignores = (
+            []
+            if path_ignore_path is None
+            else load_path_ignores(path_ignore_path, self.course_dir)
+        )
         self._verdicts = (
             {} if verdict_path is None else load_verdicts(verdict_path, self.course_dir)
         )
@@ -326,9 +345,15 @@ class CourseSession:
                 if generation == self._generation:
                     self._on_event(event)
 
+        with self._lock:
+            skipped = tuple(ignore.path for ignore in self._path_ignores)
         try:
             run = self._check(
-                self.course_dir, on_event=on_event, should_stop=should_stop, fresh=fresh
+                self.course_dir,
+                on_event=on_event,
+                should_stop=should_stop,
+                fresh=fresh,
+                skipped=skipped,
             )
         except Exception as error:  # noqa: BLE001 (a failed run is reported, never raised)
             with self._lock:
@@ -458,7 +483,8 @@ class CourseSession:
         """
         Every row of the findings list, unfiltered and in row_order: the open
         and ignored findings of the latest results (a spelling finding with an
-        AI verdict carries the fix its verdict decides), and every fixed one.
+        AI verdict carries the fix its verdict decides), and every fixed one,
+        leaving out anything in an ignored file or folder (path_ignores).
 
         Returns:
             list[Row]: The rows.
@@ -470,6 +496,11 @@ class CourseSession:
                 for finding in map(self._with_ai_fix, found)
             ]
             rows += [Row(entry.finding, entry) for entry in self._fixed]
+            rows = [
+                row
+                for row in rows
+                if covering(row.finding.path, self._path_ignores) is None
+            ]
         return sorted(rows, key=row_order)
 
     def _ignore_for(self, finding):
@@ -713,6 +744,93 @@ class CourseSession:
     def _save_ignores(self):
         self._changed()
         save_ignores(self._ignore_path, self.course_dir, self._ignores)
+
+    # Files and folders that are not checked
+
+    def path_ignores(self):
+        """
+        The files and folders of the course that are not checked.
+
+        Returns:
+            list[PathIgnore]: In the order they were ignored.
+        """
+        with self._lock:
+            return list(self._path_ignores)
+
+    def ignored_path(self, path):
+        """
+        The path ignore covering a file or folder, if any.
+
+        Args:
+            path (str): The path, relative to the course folder.
+
+        Returns:
+            PathIgnore | None: The ignore (of the path or a folder holding it).
+        """
+        with self._lock:
+            return covering(path, self._path_ignores)
+
+    def ignore_path(self, path, reason=""):
+        """
+        Stop checking a file or folder of the course (core.ignores.PathIgnore):
+        its findings leave the rows at once, and the next checks leave it
+        unread. Remembered with the course.
+
+        Args:
+            path (str): The file or folder, relative to the course folder.
+            reason (str): Why, as the user wrote it.
+
+        Returns:
+            Notice: What happened; ERROR for a path that is not in the course
+                (the course folder itself included) or is ignored already.
+        """
+        root = self.course_dir.resolve()
+        target = (root / path).resolve()
+        if target == root or not target.is_relative_to(root) or not target.exists():
+            return Notice(f"{path or 'That'} is not in the course.", ERROR)
+        ignore = make_path_ignore(
+            target.relative_to(root).as_posix(), reason, self._now()
+        )
+        with self._lock:
+            held = covering(ignore.path, self._path_ignores)
+            if held is not None:
+                return Notice(f"{held.path} is ignored already.", ERROR)
+            _log.info(
+                "ignoring %s, reason: %s",
+                ignore.path,
+                ignore.reason or "none given",
+                extra=activity(IGNORE),
+            )
+            self._path_ignores.append(ignore)
+            self._save_path_ignores()
+        return Notice(f"Ignored {ignore.path}: it is no longer checked.")
+
+    def unignore_path(self, path):
+        """
+        Check a file or folder again: forget its ignore, then check the course
+        (its findings were never found while it was ignored).
+
+        Args:
+            path (str): The ignored path, exactly as ignored.
+
+        Returns:
+            Notice: What happened; ERROR when no ignore has that path.
+        """
+        with self._lock:
+            if not any(ignore.path == path for ignore in self._path_ignores):
+                return Notice(f"{path} is not ignored.", ERROR)
+            _log.info("checking %s again", path, extra=activity(IGNORE))
+            self._path_ignores = [i for i in self._path_ignores if i.path != path]
+            self._save_path_ignores()
+        self.start_check()
+        return Notice(f"Checking {path} again.")
+
+    def _save_path_ignores(self):
+        self._changed()
+        if self._path_ignore_path is not None:
+            save_path_ignores(
+                self._path_ignore_path, self.course_dir, self._path_ignores
+            )
 
     def add_word(self, finding_id):
         """

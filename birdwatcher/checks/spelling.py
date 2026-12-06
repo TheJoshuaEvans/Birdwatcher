@@ -119,7 +119,7 @@ def words_in(line):
     return words
 
 
-def check_spelling(repo_root):
+def check_spelling(repo_root, skip=None):
     """
     Find words not in the dictionary in the site's Markdown pages and the
     code files (CODE_FILES) in the site folder (see pages.site_pages, which
@@ -129,6 +129,8 @@ def check_spelling(repo_root):
 
     Args:
         repo_root (Path): Root folder of the course repository.
+        skip (Callable[[Path], bool] | None): Files and folders not to read
+            (core.check.CheckContext.skips); None reads everything.
 
     Returns:
         list[Finding]: One per word, in file and line order. Each message
@@ -159,7 +161,7 @@ def check_spelling(repo_root):
 
     findings = []
     ignored = ignore_paths(repo_root)
-    for page in site_pages(docs, suffixes=(".md", *CODE_FILES)):
+    for page in site_pages(docs, suffixes=(".md", *CODE_FILES), skip=skip):
         path = page.relative_to(repo_root).as_posix()
         if _left_out(page, path, ignored):
             continue

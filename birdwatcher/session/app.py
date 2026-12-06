@@ -39,7 +39,7 @@ from birdwatcher.core.config import (
 from birdwatcher.core.course import check_course, course_problem, courses_in
 from birdwatcher.core.demo import DemoError
 from birdwatcher.core.fix_log import FIX_LOG_FILE
-from birdwatcher.core.ignores import IGNORE_FILE
+from birdwatcher.core.ignores import IGNORE_FILE, PATH_IGNORE_FILE
 from birdwatcher.core.log import LOG_FILE, delete_log, log_files
 from birdwatcher.core.web import LINK_CACHE_FILE, MAX_AGE, look_up_links
 from birdwatcher.session.ai import FAILED, ChatLine, TestChat, key_status
@@ -53,7 +53,12 @@ _DEFAULTS = Config(course_dir=Path())
 
 
 def check_with_every_check(
-    course_dir, on_event=None, should_stop=None, link_cache=None, fresh=False
+    course_dir,
+    on_event=None,
+    should_stop=None,
+    link_cache=None,
+    fresh=False,
+    skipped=(),
 ):
     """
     Run every registered check over a course folder, using the network for
@@ -69,13 +74,17 @@ def check_with_every_check(
             for a day (see core.web.look_up_links); None keeps none.
         fresh (bool): Ask web servers again about every address, replacing
             the answers kept in link_cache.
+        skipped (Sequence[str]): Files and folders not to check (see
+            core.run.run_checks).
 
     Returns:
         RunResult: The results of checks.ALL_CHECKS.
     """
     max_age = timedelta(0) if fresh else MAX_AGE
     look_up = partial(look_up_links, cache_path=link_cache, max_age=max_age)
-    return check_course(course_dir, ALL_CHECKS, on_event, should_stop, look_up)
+    return check_course(
+        course_dir, ALL_CHECKS, on_event, should_stop, look_up, skipped=skipped
+    )
 
 
 @dataclass(frozen=True)
@@ -474,6 +483,7 @@ class AppState:
             self._check,
             fix_log_path=self._beside(FIX_LOG_FILE),
             ignore_path=self._beside(IGNORE_FILE),
+            path_ignore_path=self._beside(PATH_IGNORE_FILE),
             verdict_path=self._beside(VERDICT_FILE),
             send_chat=self.send_chat,
         )
@@ -578,6 +588,7 @@ class AppState:
                 self.config_path.name,
                 FIX_LOG_FILE,
                 IGNORE_FILE,
+                PATH_IGNORE_FILE,
                 LINK_CACHE_FILE,
                 VERDICT_FILE,
             ):

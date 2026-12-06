@@ -120,6 +120,10 @@ function landOnPage() {
   const tree = document.getElementById("tree");
   const current = tree?.querySelector("a.active");
   if (current) centerIn(tree, current);
+  landOnLine();
+}
+
+function landOnLine() {
   const reader = document.getElementById("reader");
   const line = Number(reader?.dataset.line);
   const block = line && blockFor(line);
@@ -244,6 +248,72 @@ document.addEventListener("htmx:afterSwap", (event) => {
   if (event.target.id === "reader") {
     drawMinimap();
     drawDiagrams();
+    const title = event.target.querySelector(".reader-head h1");
+    if (title) document.title = `${title.textContent} · Birdwatcher`;
+  }
+});
+
+// Files: choosing a file or folder of the open course shows it in the reader
+// and leaves the tree as it is, as an IDE does. The address follows, so Back,
+// Forward, reload and opening in a new tab all work. Other courses' links
+// load the whole page (they open that course).
+
+function shownPage() {
+  return document.querySelector("#reader input[name=page]")?.value || "";
+}
+
+function markCurrent(page) {
+  const tree = document.getElementById("course-tree");
+  if (!tree) return;
+  tree.querySelectorAll("a.active").forEach((link) => link.classList.remove("active"));
+  const current = [...tree.querySelectorAll("a[data-page], a[data-folder]")].find(
+    (link) => (link.dataset.page ?? link.dataset.folder) === page,
+  );
+  if (!current) return;
+  current.classList.add("active");
+  // Unfold the way to it (a folder unfolds itself); the toggle listener
+  // below remembers each as unfolded.
+  for (let fold = current.closest("details"); fold; fold = fold.parentElement.closest("details")) {
+    fold.open = true;
+  }
+}
+
+function showInReader(address) {
+  const reader = document.getElementById("reader");
+  return htmx
+    .ajax("GET", `/files/reader/${address.search}`, { source: document.body, target: reader, swap: "innerHTML" })
+    .then(() => {
+      reader.scrollTop = 0;
+      reader.dataset.line = address.searchParams.get("line") || "";
+      landOnLine();
+    });
+}
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("#course-tree a[href]");
+  if (!link || !document.getElementById("reader")) return;
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault(); // inside a folder's line, this also keeps it from folding
+  const address = new URL(link.href, location.href);
+  history.pushState(null, "", address);
+  markCurrent(address.searchParams.get("page") || "");
+  showInReader(address);
+});
+
+window.addEventListener("popstate", () => {
+  if (!document.getElementById("reader")) return;
+  const address = new URL(location.href);
+  markCurrent(address.searchParams.get("page") || "");
+  showInReader(address);
+});
+
+// The reader and the tree fetch themselves again when the findings change:
+// for the file shown now, which may not be the one the page was loaded with.
+document.addEventListener("htmx:configRequest", (event) => {
+  const id = event.detail.elt.id;
+  if ((id === "reader" || id === "course-tree") && !event.detail.path.includes("page=")) {
+    const page = shownPage();
+    if (page) event.detail.parameters.page = page;
   }
 });
 
@@ -351,6 +421,8 @@ document.addEventListener(
 function restoreFolds() {
   if (document.getElementById("page-filter")?.value.trim()) return;
   document.querySelectorAll("details[data-fold]").forEach((details) => {
+    // The way to what is shown stays unfolded, whatever was chosen before.
+    if (details.querySelector("a.active")) return;
     const chosen = sessionStorage.getItem(`fold:${details.dataset.fold}`);
     if (chosen !== null) details.open = chosen === "1";
   });

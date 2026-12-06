@@ -46,6 +46,34 @@ def test_runs_each_check_with_the_course_context():
     assert (context.root, context.site_url) == (COURSE, SITE)
 
 
+def test_checks_are_told_which_paths_to_skip(tmp_path):
+    seen = []
+    run_checks(tmp_path, [fake_check("one", seen=seen)], skipped=("docs/lib",))
+    [context] = seen
+    assert context.skipped == ("docs/lib",)
+    assert context.skips(tmp_path / "docs" / "lib")
+    assert context.skips(tmp_path / "docs" / "lib" / "a.js")
+    assert not context.skips(tmp_path / "docs" / "library.md")
+    assert not context.skips(tmp_path / "docs")
+
+
+def test_nothing_is_reported_from_a_skipped_path():
+    found = [
+        finding("one", "docs/lib/a.js", 1),
+        finding("one", "docs/lib", None),
+        finding("one", "docs/page.md", 2),
+    ]
+    run = run_checks(COURSE, [fake_check("one", found)], skipped=("docs/lib",))
+    assert [f.path for f in run.findings] == ["docs/page.md"]
+
+
+def test_by_default_nothing_is_skipped():
+    seen = []
+    run_checks(COURSE, [fake_check("one", seen=seen)])
+    assert seen[0].skipped == ()
+    assert not seen[0].skips(COURSE / "docs" / "a.md")
+
+
 def test_site_url_is_optional():
     seen = []
     run_checks(COURSE, [fake_check("one", seen=seen)])

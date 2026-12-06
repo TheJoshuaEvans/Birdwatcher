@@ -20,7 +20,7 @@ README = "readme.md"  # GitHub Pages does not publish these as pages
 JEKYLL_CONFIG = "_config.yml"  # a site with one renders its pages with Jekyll
 
 
-def check_front_matter(repo_root):
+def check_front_matter(repo_root, skip=None):
     """
     Find published pages whose front matter lacks a required key.
 
@@ -30,6 +30,8 @@ def check_front_matter(repo_root):
 
     Args:
         repo_root (Path): Root folder of the course repository.
+        skip (Callable[[Path], bool] | None): Files and folders not to read
+            (core.check.CheckContext.skips); None reads everything.
 
     Returns:
         list[Finding]: One info finding per incomplete page, about the whole
@@ -44,7 +46,7 @@ def check_front_matter(repo_root):
     if not (docs / JEKYLL_CONFIG).is_file():
         return []  # a site not set up for Jekyll pages has no front matter to read
     findings = []
-    for page in site_pages(docs):
+    for page in site_pages(docs, skip=skip):
         if page.name.lower() == README:
             continue
         keys = front_matter(read_page(page))

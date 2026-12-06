@@ -1,7 +1,8 @@
 """
 What the views share: the filters in an address, the status strip (how a
 check run or an AI ask goes) and the actions on findings (fix, undo, clear,
-ignore, add a word, ask the AI, open, check again, stop).
+ignore, add a word, ask the AI, open, check again, stop) and on files and
+folders (ignore one, check it again, open it).
 
 Addresses: /status/ (the strip, which the page asks every moment while
 something runs), /act/NAME/ (the actions, POST).
@@ -291,6 +292,25 @@ def act_open(request):
             request, [state.open_file(finding.path, finding.fix.line)], changed=False
         )
     return answer(request, [state.open_finding(finding)], changed=False)
+
+
+@require_POST
+def act_ignore_path(request):
+    """Stop checking a file or folder of the course (path=), with an
+    optional reason (reason=)."""
+    state = app_state()
+    notice = state.session.ignore_path(
+        request.POST.get("path", ""), request.POST.get("reason", "")
+    )
+    return answer(request, [notice], changed=notice.level != ERROR)
+
+
+@require_POST
+def act_unignore_path(request):
+    """Check an ignored file or folder (path=, as ignored) again."""
+    state = app_state()
+    notice = state.session.unignore_path(request.POST.get("path", ""))
+    return answer(request, [notice], started=notice.level != ERROR)
 
 
 @require_POST

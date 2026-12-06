@@ -27,7 +27,7 @@ GROUP_IN_NAME = re.compile(r"(?<![A-Za-z])Group([A-Z])(?![a-z])")
 LEFTOVER = "Probably left over from renumbering or copying."
 
 
-def check_numbering(repo_root):
+def check_numbering(repo_root, skip=None):
     """
     Find lab files named for a different lab or group than the folder they are
     in, and lab folders that share a number.
@@ -44,6 +44,9 @@ def check_numbering(repo_root):
 
     Args:
         repo_root (Path): Root folder of the course repository.
+        skip (Callable[[Path], bool] | None): Files and folders to leave out
+            (core.check.CheckContext.skips): never reported, and a skipped lab
+            folder shares its number with no one; None leaves out nothing.
 
     Returns:
         list[Finding]: In path order, with no line (they concern whole files
@@ -62,12 +65,15 @@ def check_numbering(repo_root):
     if not docs.is_dir():
         return []
 
+    def kept(item):
+        return not (skip and skip(item))
+
     findings = []
     for item in sorted(docs.rglob("*")):
         path = item.relative_to(repo_root).as_posix()
-        if item.is_file():
+        if item.is_file() and kept(item):
             findings.extend(_misplaced(item, docs, path))
-    findings.extend(_shared_numbers(docs, repo_root))
+    findings.extend(_shared_numbers(docs, repo_root, kept))
     return sorted(findings, key=lambda finding: finding.path)
 
 
@@ -115,14 +121,17 @@ def _warning(path, message):
     return Finding(CHECK, Severity.WARNING, path, None, message)
 
 
-def _shared_numbers(docs, repo_root):
-    """Info for each lab folder sharing its number with a sibling lab folder."""
+def _shared_numbers(docs, repo_root, kept):
+    """Info for each lab folder sharing its number with a sibling lab folder
+    (folders `kept` says no to take no part)."""
     found = []
-    parents = [docs, *(item for item in sorted(docs.rglob("*")) if item.is_dir())]
+    folders = (item for item in sorted(docs.rglob("*")) if item.is_dir())
+    parents = [docs, *(folder for folder in folders if kept(folder))]
     for parent in parents:
         by_number = defaultdict(list)
         for child in sorted(parent.iterdir()):
-            match = LAB_FOLDER.match(child.name) if child.is_dir() else None
+            is_lab = child.is_dir() and kept(child)
+            match = LAB_FOLDER.match(child.name) if is_lab else None
             if match:
                 by_number[int(match[1])].append(child)
         for number, folders in by_number.items():

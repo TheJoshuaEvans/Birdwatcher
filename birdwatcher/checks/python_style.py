@@ -25,7 +25,7 @@ class RuffError(RuntimeError):
     """Ruff could not check the files (for example, its settings are broken)."""
 
 
-def check_python_style(repo_root):
+def check_python_style(repo_root, skipped=()):
     """
     Run Ruff over the .py files and Jupyter notebooks under docs/.
 
@@ -36,6 +36,8 @@ def check_python_style(repo_root):
 
     Args:
         repo_root (Path): Root folder of the course repository.
+        skipped (Sequence[str]): Files and folders Ruff leaves alone, relative
+            to repo_root with forward slashes (core.check.CheckContext.skipped).
 
     Returns:
         list[Finding]: One per problem Ruff reports, in file and line order.
@@ -63,6 +65,8 @@ def check_python_style(repo_root):
     )
     if config is not None:
         command += ["--config", str(config)]
+    for path in skipped:
+        command += ["--extend-exclude", str(repo_root / path)]
     # --exit-zero: problems found still exit 0, so any other exit is a failure
     command += ["--exit-zero", str(docs)]
     try:

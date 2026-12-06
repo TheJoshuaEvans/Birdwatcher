@@ -20,7 +20,7 @@ MARKDOWN_HEADING = re.compile(r"^ {0,3}(#{1,6}) ")
 HTML_HEADING = re.compile(r"^\s*<h([1-6])\b", re.IGNORECASE)
 
 
-def check_headings(repo_root):
+def check_headings(repo_root, skip=None):
     """
     Find headings that skip a level.
 
@@ -31,6 +31,8 @@ def check_headings(repo_root):
 
     Args:
         repo_root (Path): Root folder of the course repository.
+        skip (Callable[[Path], bool] | None): Files and folders not to read
+            (core.check.CheckContext.skips); None reads everything.
 
     Returns:
         list[Finding]: A warning per heading whose level is more than one
@@ -44,7 +46,7 @@ def check_headings(repo_root):
     if not docs.is_dir():
         return []
     findings = []
-    for page in site_pages(docs):
+    for page in site_pages(docs, skip=skip):
         previous = None
         for number, line in enumerate(prose_lines(read_page(page)), start=1):
             markdown = MARKDOWN_HEADING.match(line)

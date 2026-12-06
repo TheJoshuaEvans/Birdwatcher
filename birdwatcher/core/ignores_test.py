@@ -13,10 +13,15 @@ import pytest
 
 from birdwatcher.core.findings import Finding, Fix, Severity
 from birdwatcher.core.ignores import (
+    PATH_IGNORE_FILE,
     Ignore,
+    covering,
     ignore_finding,
+    ignore_path,
     load_ignores,
+    load_path_ignores,
     save_ignores,
+    save_path_ignores,
 )
 
 WHEN = datetime(2026, 11, 10, 15, 0, tzinfo=UTC)
@@ -75,6 +80,64 @@ def test_unreadable_ignores_are_left_out(tmp_path):
     data[key].append({"check": "x"})
     store.write_text(json.dumps(data), encoding="utf-8")
     assert load_ignores(store, course) == [good]
+
+
+# Path ignores
+
+
+@pytest.mark.parametrize(
+    ("path", "covered"),
+    [
+        ("docs/lib", True),  # the folder itself
+        ("docs/lib/a.js", True),
+        ("docs/lib/deep/b.css", True),
+        ("docs/library.md", False),  # a name that only starts the same
+        ("docs", False),  # the folder holding it
+        ("other/lib/a.js", False),
+    ],
+)
+def test_a_path_ignore_covers_its_path_and_everything_in_it(path, covered):
+    assert ignore_path("docs/lib", "", WHEN).covers(path) is covered
+
+
+def test_a_path_ignore_is_tidied_and_keeps_the_reason():
+    ignore = ignore_path("\\docs\\lib\\", "  jQuery, not mine ", WHEN)
+    assert (ignore.path, ignore.reason, ignore.ignored_at) == (
+        "docs/lib",
+        "jQuery, not mine",
+        WHEN,
+    )
+
+
+def test_the_covering_ignore_is_found():
+    lib = ignore_path("docs/lib", "", WHEN)
+    page = ignore_path("docs/old.html", "", WHEN)
+    assert covering("docs/lib/x.js", [page, lib]) == lib
+    assert covering("docs/old.html", [page, lib]) == page
+    assert covering("docs/new.html", [page, lib]) is None
+
+
+def test_saved_path_ignores_load_back_per_course(tmp_path):
+    store = tmp_path / PATH_IGNORE_FILE
+    lib = ignore_path("docs/lib", "a library", WHEN)
+    page = ignore_path("docs/saved.html", "", WHEN)
+    save_path_ignores(store, tmp_path / "a", [lib, page])
+    save_path_ignores(store, tmp_path / "b", [page])
+    assert load_path_ignores(store, tmp_path / "a") == [lib, page]
+    assert load_path_ignores(store, tmp_path / "b") == [page]
+    assert load_path_ignores(tmp_path / "missing.json", tmp_path / "a") == []
+
+
+def test_unreadable_path_ignores_are_left_out(tmp_path):
+    store = tmp_path / PATH_IGNORE_FILE
+    course = tmp_path / "course"
+    good = ignore_path("docs/lib", "", WHEN)
+    save_path_ignores(store, course, [good])
+    data = json.loads(store.read_text(encoding="utf-8"))
+    [key] = data
+    data[key] += [{"path": "x"}, {"path": "y", "reason": "", "ignored_at": "soon"}]
+    store.write_text(json.dumps(data), encoding="utf-8")
+    assert load_path_ignores(store, course) == [good]
 
 
 if __name__ == "__main__":

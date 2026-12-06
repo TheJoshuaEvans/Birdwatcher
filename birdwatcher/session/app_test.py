@@ -362,6 +362,7 @@ def test_reset_forgets_everything_but_the_activity_log(tmp_path):
     state.choose(Choice(course))
     settled(state)
     state.session.ignore(BROKEN.id)
+    state.session.ignore_path("docs/B.md")
     desktop.keys["openrouter"] = "a saved key"
     state.log_path.write_text("the log\n", encoding="utf-8")
     state.reset()

@@ -41,7 +41,14 @@ from birdwatcher.core.course import (
 )
 from birdwatcher.core.findings import Finding, Severity
 from birdwatcher.core.fixes import FixError, edit_strings
-from birdwatcher.core.ignores import IGNORE_FILE, Ignore, load_ignores
+from birdwatcher.core.ignores import (
+    IGNORE_FILE,
+    PATH_IGNORE_FILE,
+    Ignore,
+    covering,
+    load_ignores,
+    load_path_ignores,
+)
 from birdwatcher.core.web import LINK_CACHE_FILE, MAX_AGE, look_up_links
 from birdwatcher.session.rows import Row
 from birdwatcher.session.view import problem_span
@@ -111,6 +118,8 @@ class Snapshot:
         failed (tuple[tuple[str, str], ...]): (check id, error) for each check
             that failed.
         titles (dict[str, str]): Each check's title, by id.
+        path_ignores (tuple[PathIgnore, ...]): The files and folders not
+            checked (core.ignores.PathIgnore); nothing in them is a finding.
     """
 
     course_dir: Path
@@ -121,6 +130,7 @@ class Snapshot:
     findings: tuple
     failed: tuple
     titles: dict
+    path_ignores: tuple = ()
 
     def rows(self):
         """
@@ -213,6 +223,8 @@ class CourseWatch:
             web site afresh, the look_up_links function the network checks
             use (as core.web.look_up_links with the day's cache).
         ignore_path (Path): The web app's ignores (read, never written).
+        path_ignore_path (Path | None): The files and folders the web app
+            leaves unchecked (read, never written); None for none.
         verdict_path (Path): The AI's saved verdicts (read, never written).
         fingerprint (Callable[[Path], object]): Tells whether the files
             changed (core.course.course_fingerprint).
@@ -226,17 +238,21 @@ class CourseWatch:
         link_look_up,
         ignore_path,
         verdict_path,
+        path_ignore_path=None,
         fingerprint=course_fingerprint,
     ):
         self.course_dir = Path(course_dir)
         self._checks = tuple(checks)
         self._link_look_up = link_look_up
         self._ignore_path = Path(ignore_path)
+        self._path_ignore_path = (
+            None if path_ignore_path is None else Path(path_ignore_path)
+        )
         self._verdict_path = Path(verdict_path)
         self._fingerprint = fingerprint
         self._lock = threading.Lock()
         self._results = {}  # check id: its latest CheckResult
-        self._checked = None  # (fingerprint, time) of the latest offline run
+        self._checked = None  # (fingerprint, time, skipped) of the latest offline run
         self._network = None  # (fingerprint, time) of the latest network run
         self._stamps = None  # the ignore and verdict files' times
         self._snapshot = None
@@ -247,7 +263,9 @@ class CourseWatch:
         network run again when the files changed since they last ran (or
         never ran), or when `recheck` is given; the network checks run only
         when `network` is given, and otherwise keep their latest results.
-        Ignores and verdicts are read again when their files changed.
+        Ignores and verdicts are read again when their files changed; the
+        files and folders not to check are read every time, and a change to
+        them checks again (a path no longer ignored has never been read).
 
         Args:
             recheck (bool): Run the checks again even if nothing changed.
@@ -264,8 +282,14 @@ class CourseWatch:
         with self._lock:
             # Taken before checking, so an edit made meanwhile shows next time.
             fingerprint = self._fingerprint(self.course_dir)
+            path_ignores = self._path_ignores()
+            skipped = tuple(ignore.path for ignore in path_ignores)
             offline = [check for check in self._checks if not check.network]
-            stale = self._checked is None or self._checked[0] != fingerprint
+            stale = (
+                self._checked is None
+                or self._checked[0] != fingerprint
+                or self._checked[2] != skipped
+            )
             to_run = list(offline) if recheck or stale else []
             if network:
                 to_run += [check for check in self._checks if check.network]
@@ -273,16 +297,21 @@ class CourseWatch:
                 to_run = [check for check in to_run if check.id in only]
             previous = self._snapshot
             if to_run:
-                self._run(to_run, fingerprint, offline, fresh_links)
+                self._run(to_run, fingerprint, offline, fresh_links, skipped)
             stamps = (_stamp(self._ignore_path), _stamp(self._verdict_path))
             if to_run or stamps != self._stamps or self._snapshot is None:
-                self._snapshot = self._build()
+                self._snapshot = self._build(path_ignores)
                 self._stamps = stamps
             if not to_run or previous is None:
                 return self._snapshot, None
             return self._snapshot, _changes(previous, self._snapshot)
 
-    def _run(self, checks, fingerprint, offline, fresh_links):
+    def _path_ignores(self):
+        if self._path_ignore_path is None:
+            return ()
+        return tuple(load_path_ignores(self._path_ignore_path, self.course_dir))
+
+    def _run(self, checks, fingerprint, offline, fresh_links, skipped):
         uses_network = any(check.network for check in checks)
         look_up = self._link_look_up(fresh_links) if uses_network else None
         _log.info(
@@ -291,7 +320,9 @@ class CourseWatch:
             "" if uses_network else ", without the network",
             extra=activity(CHECK),
         )
-        run = check_course(self.course_dir, checks, look_up_links=look_up)
+        run = check_course(
+            self.course_dir, checks, look_up_links=look_up, skipped=skipped
+        )
         count = len(run.findings)
         _log.info(
             "checked %s: %d %s",
@@ -304,11 +335,11 @@ class CourseWatch:
             self._results[result.check.id] = result
         ran = {check.id for check in checks}
         if all(check.id in ran for check in offline):
-            self._checked = (fingerprint, run.started_at)
+            self._checked = (fingerprint, run.started_at, skipped)
         if uses_network:
             self._network = (fingerprint, run.started_at)
 
-    def _build(self):
+    def _build(self, path_ignores):
         ignores = load_ignores(self._ignore_path, self.course_dir)
         verdicts = load_verdicts(self._verdict_path, self.course_dir)
         found = sorted(
@@ -316,6 +347,8 @@ class CourseWatch:
                 finding
                 for result in self._results.values()
                 for finding in result.findings
+                # The network checks' results may predate an ignore.
+                if covering(finding.path, path_ignores) is None
             ),
             key=lambda f: (f.path, -1 if f.line is None else f.line, f.check),
         )
@@ -350,6 +383,7 @@ class CourseWatch:
                 if result.error
             ),
             titles={check.id: check.title for check in self._checks},
+            path_ignores=path_ignores,
         )
 
 
@@ -579,6 +613,7 @@ class Watches:
                     self.checks,
                     link_look_up=self._link_look_up,
                     ignore_path=self._config_path.with_name(IGNORE_FILE),
+                    path_ignore_path=self._config_path.with_name(PATH_IGNORE_FILE),
                     verdict_path=self._config_path.with_name(VERDICT_FILE),
                     fingerprint=self._fingerprint,
                 )

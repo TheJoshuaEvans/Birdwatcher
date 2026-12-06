@@ -270,7 +270,12 @@ def _file_state(path, course_dir):
 
 
 def check_course(
-    course_dir, checks, on_event=None, should_stop=None, look_up_links=None
+    course_dir,
+    checks,
+    on_event=None,
+    should_stop=None,
+    look_up_links=None,
+    skipped=(),
 ):
     """
     Run checks over a local clone of the course.
@@ -288,6 +293,8 @@ def check_course(
             True (see run.run_checks).
         look_up_links (Callable | None): How checks ask web servers about
             addresses (see run.run_checks); None keeps them off the network.
+        skipped (Sequence[str]): Files and folders not to check (see
+            run.run_checks).
 
     Returns:
         RunResult: The results.
@@ -301,4 +308,5 @@ def check_course(
         on_event=on_event,
         should_stop=should_stop,
         look_up_links=look_up_links,
+        skipped=skipped,
     )
