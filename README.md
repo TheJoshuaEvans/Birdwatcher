@@ -12,7 +12,7 @@ A course's site is published by GitHub Pages either from its `docs/` folder (CS 
 
 Some of the courses already check that their links resolve, using [lychee](https://lychee.cli.rs/) in GitHub Actions. Birdwatcher checks links too, inside the site and out, in every course, and looks for what a link checker can't see: links to sections that don't exist, files left over from renumbering, accessibility problems, spelling, and code that breaks the course's own style rules.
 
-**Status:** version [`v1.0.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v1.0.0) is the CS 212 term project: all ten checks below, with fixing, ignoring, filtering and a demo mode, an AI model that judges the spelling errors the dictionary cannot settle (see [Asking the AI](#asking-the-ai)), and the web app. Earlier versions ran in the terminal: [`v0.1.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.1.0) is the Lab 6 submission, and [`v0.2.1`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.2.1) the Lab 7 production version, with the changes from its code review.
+**Status:** version [`v1.0.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v1.0.0) is the CS 212 term project: all ten checks below, with fixing, ignoring, filtering and a demo mode, an AI model that judges the spelling errors the dictionary cannot settle (see [Asking the AI](#asking-the-ai)), the web app, and a read-only MCP server for AI assistants (see [Using Birdwatcher from an AI assistant](#using-birdwatcher-from-an-ai-assistant)). Earlier versions ran in the terminal: [`v0.1.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.1.0) is the Lab 6 submission, and [`v0.2.1`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.2.1) the Lab 7 production version, with the changes from its code review.
 
 ## Running Birdwatcher
 
@@ -36,6 +36,7 @@ uv run birdwatcher check              # check once and print a summary
 uv run birdwatcher check --verbose    # ... with progress and every finding
 uv run birdwatcher check --course-dir C:\path\to\CS212-CourseMaterials
 uv run birdwatcher check --list-checks
+uv run birdwatcher mcp                # serve an AI assistant (see Using Birdwatcher from an AI assistant)
 ```
 
 The rail on the left of every page leads to the views: **Home** (`h`), **Review** (`v`), **Pages** (`g`), **All** (`l`), **Activity** (`t`) and **Setup** (`s`). The bar along the top names the course (with DEMO for the demo), shows a check or an AI question while it runs, with its progress and a **Stop** button (`x`), and has **Check again** (`r`) and **Ask sites afresh**, which checks again asking every web site anew instead of reusing the day's answers. Findings appear as each check finishes, so the quick checks show at once while a slow one is still running; when checking again, each check's previous findings stay until its new results arrive. Light and dark follow your system unless the setup page says otherwise.
@@ -152,6 +153,44 @@ The terminal Birdwatcher runs in shows what it does, a line at a time: its time,
 
 It covers whatever touches your files, the network or the AI: checking (its start and its result), fixes, undos, ignores, words added, AI questions and answers, downloads, keys saved or forgotten (never the key), files and pages opened, settings saved, and every warning and error. The **Activity** page shows the same events for this run, newest first and updating as they happen, with a chip per kind to show or hide it; an event with more to it (the prompt sent to the AI, its answer, an error's traceback) opens to show it.
 
+## Using Birdwatcher from an AI assistant
+
+Birdwatcher can also answer a coding agent, such as Claude Code or GitHub Copilot in VS Code, through the [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). Ask your assistant what Birdwatcher finds in a page, and it gets the same deterministic findings as the web app, with each suggested fix ready for its own edit tool.
+
+**Birdwatcher stays read-only here.** It never edits a file, never ignores a finding and never asks its own AI: your assistant makes the edits, Birdwatcher checks again to confirm them, and you review everything in `git diff` before you commit, as always. Findings you ignored in the web app stay out of the assistant's way.
+
+**Claude Code**, once, for every project:
+
+```powershell
+claude mcp add --scope user birdwatcher -- uvx --from git+https://github.com/TheJoshuaEvans/Birdwatcher birdwatcher mcp
+```
+
+**VS Code** (1.143 or later, with Copilot): a `.mcp.json` file in the folder you open:
+
+```json
+{
+  "mcpServers": {
+    "birdwatcher": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/TheJoshuaEvans/Birdwatcher", "birdwatcher", "mcp"]
+    }
+  }
+}
+```
+
+The course is the folder your assistant works in, when that is a course; otherwise the course saved in Birdwatcher, or the one `birdwatcher mcp --course-dir DIR` names. Any tool can also name a course folder.
+
+| Tool | Gives the assistant |
+|---|---|
+| `course_summary` | Open findings by severity and by check, how many have a fix ready, how many are ignored, the pages with the most to fix |
+| `list_findings` | Findings in file and line order, by file or folder, check or severity, each fixable one with its exact edits |
+| `show_findings` | One or more findings in full: the file, the line and the lines around it, the fix, the AI's verdict on a spelling error, the published page |
+| `recheck` | A new check, including the links to other sites (the only tool that uses the network) |
+| `describe_checks` | What each check looks for |
+
+Every answer checks the course again first when its files changed (in a second or two), and says which findings an edit resolved. A fix that comes from an AI verdict is marked as such, so your assistant can say so. The MCP server writes its own activity log, `birdwatcher-mcp.log`, next to the settings.
+
 ## How it works
 
 ### The course folder
@@ -173,6 +212,7 @@ Everything Birdwatcher keeps is in its own folders, never in a course (except th
 | Answers from web sites, for a day | `links.json`, next to the settings |
 | The AI's spelling verdicts, per course folder | `spelling-verdicts.json`, next to the settings |
 | The activity log (see below) | `birdwatcher.log`, next to the settings, with up to two older copies (`.1`, `.2`) |
+| The MCP server's activity log | `birdwatcher-mcp.log`, next to the settings, likewise |
 | The downloaded demo course | `demo/` in your user cache folder (on Windows, `%LOCALAPPDATA%\birdwatcher\Cache`) |
 
 **Reset settings…** on the setup page deletes all of these except the activity log. API keys in environment variables are yours, and stay.
@@ -230,8 +270,8 @@ Requires [uv](https://docs.astral.sh/uv/), which installs Python 3.12 itself: `u
 |---|---|
 | `birdwatcher/core/` | Findings and fixes, the check interface, running checks over a course folder, the saved settings, a course's word list, asking web sites about links, the demo download, talking to chat completion APIs (`core/ai.py`), the activity log and its events. No user interface code. |
 | `birdwatcher/checks/` | One module per check, and the registry of all checks; `checks/words/` holds the built-in spelling word lists. |
-| `birdwatcher/session/` | The application without a user interface: a course's findings and what is done with them (checking in the background, fixing, ignoring, asking the AI), the views of them (filters, groups, the review queue, pages in blocks), and the settings around them. |
-| `birdwatcher/ui/` | The web app (`ui/web/`: Django configured in code, views, templates, static files, the server and its terminal), console output for `birdwatcher check`, and desktop integrations (the editors, the folder picker, the keyring). |
+| `birdwatcher/session/` | The application without a user interface: a course's findings and what is done with them (checking in the background, fixing, ignoring, asking the AI), the views of them (filters, groups, the review queue, pages in blocks), the settings around them, and a course watched read-only as its files change (`session/watch.py`, for the MCP server). |
+| `birdwatcher/ui/` | The web app (`ui/web/`: Django configured in code, views, templates, static files, the server and its terminal), the MCP server (`ui/mcp/`), console output for `birdwatcher check`, and desktop integrations (the editors, the folder picker, the keyring). |
 | `tools/` | Development scripts, such as refreshing the built-in word lists. |
 
 Dependencies point inward, from `ui` to `session` to `checks` to `core`, and a test enforces it. [AGENTS.md](AGENTS.md) has the full working rules: the layers, test-first development, and where new checks, pages and settings go.

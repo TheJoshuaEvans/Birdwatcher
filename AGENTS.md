@@ -15,18 +15,20 @@ birdwatcher/
   session/                   the application without a user interface:
                              CourseSession (course.py), the views of its
                              findings (view.py, grouping.py, rows.py, pages.py),
-                             AI settings (ai.py), AppState (app.py)
+                             AI settings (ai.py), AppState (app.py), a course
+                             watched read-only (watch.py)
   ui/                        console output for `check`, desktop integrations
     web/                     the Django app: site.py (settings in code),
                              server.py, launch.py, terminal.py, one views
                              module per area, templates/web/, static/web/
+    mcp/                     the MCP server (server.py), read-only
 ```
 
 Dependencies point inward: `core <- checks <- session <- ui <- cli`.
 
 - `core` imports nothing else from Birdwatcher and no UI library (no Rich, no Django).
 - `checks` imports `core` and `checks` only.
-- `session` imports `core`, `checks` and `session`, and no UI library. Anything the app does (checking in the background, fixing, ignoring, asking the AI, choosing a course) lives here, so a view only calls it and shows the result.
+- `session` imports `core`, `checks` and `session`, and no UI library (Rich, Django, MCP). Anything the app does (checking in the background, fixing, ignoring, asking the AI, choosing a course) lives here, so a view only calls it and shows the result.
 - `ui` imports anything but `cli`.
 - Imports are absolute: `from birdwatcher.core.run import run_checks`.
 
@@ -69,6 +71,17 @@ Traps, as measured:
 - Grid columns that hold long text need `minmax(0, 1fr)`, or they grow past the window.
 - On Windows a second server can bind a port already in use when `SO_REUSEADDR` is set: the server leaves it off there (`server._ThreadingServer`).
 - tkinter's folder picker needs a main thread, which a request's thread is not: it runs in its own process (`ui/pick_folder.py`).
+
+## The MCP server
+
+`birdwatcher mcp` serves Birdwatcher's findings to a coding agent over standard input and output (`ui/mcp/server.py`, on `session/watch.py`).
+
+- **Read-only by construction.** The agent makes every edit; the server never writes a course or Birdwatcher's records (ignores, verdicts and the fix log are read, never written). `session/watch_test.py` checks that `watch.py` imports no function that writes; keep it that way, and keep every tool's `readOnlyHint`.
+- **Answers follow the files.** `CourseWatch.current()` re-runs the offline checks when the course's fingerprint changed and says what changed; the network check runs only from `recheck`. Findings are keyed without their line (`stable_keys`), so an agent's ids survive its own edits.
+- **Fixes go out as exact-search edits** (`core.fixes.edit_strings`): each `old` occurs once in the file, ready for an agent's edit tool.
+- **Standard output carries the protocol.** Nothing may print there: no `print`, no console, and subprocesses get `stdin=subprocess.DEVNULL` and captured output. Warnings go to standard error, and the server writes its own `birdwatcher-mcp.log`, so it never holds the web app's log open.
+- **A new tool:** the behaviour in `session/watch.py` (with its tests), the tool in `build_server` as an `async` function that does its work through `answer()` (on a worker thread; a check takes seconds), with `READ` annotations, enum types for fixed choices, and a description an agent can act on. Test it through the SDK's in-memory client (`ui/mcp/server_test.py`).
+- Answers are compact JSON text with the same data as structured content: agents pay for every character.
 
 ## Style
 
