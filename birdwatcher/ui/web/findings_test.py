@@ -75,7 +75,7 @@ ALL_SEVERITIES = {"filters": "1", "sev": ["error", "warning", "info"]}
 
 def test_the_findings_are_listed_grouped_by_check_with_their_severity(tmp_path):
     client, _, _, _ = course_page(tmp_path)
-    page = client.get("/")
+    page = client.get("/findings/")
     assert page.status_code == 200
     shown = text(page)
     assert LINKS_TITLE in shown
@@ -86,8 +86,10 @@ def test_the_findings_are_listed_grouped_by_check_with_their_severity(tmp_path):
 
 def test_the_page_names_the_course_and_counts_what_it_shows(tmp_path):
     client, state, _, _ = course_page(tmp_path, [BROKEN, SECOND, NOTE])
-    shown = text(client.get("/"))
-    assert str(state.session.course_dir) in shown
+    page = client.get("/findings/")
+    shown = text(page)
+    assert state.session.course_dir.name in shown  # the course, by name
+    assert f'title="{state.session.course_dir}"' in html(page)  # its path on hover
     assert "2 of 3 findings" in shown  # info is hidden by default
     assert "DEMO" not in shown
 
@@ -97,7 +99,7 @@ def test_the_demo_is_marked_as_the_demo(tmp_path):
     client, state, _ = web(tmp_path, demo=demo, checks=Checks([BROKEN]))
     state.try_demo(Choice(None))
     settled(state)
-    assert "DEMO" in text(client.get("/"))
+    assert "DEMO" in text(client.get("/findings/"))
 
 
 def test_the_severity_chips_filter_the_list_and_are_remembered(tmp_path):
@@ -107,7 +109,7 @@ def test_the_severity_chips_filter_the_list_and_are_remembered(tmp_path):
     assert "A note." in shown
     assert "Broken link." not in shown
     assert load_config(state.config_path).shown_severities == {Severity.INFO}
-    assert "A note." in text(client.get("/"))  # the next visit starts there
+    assert "A note." in text(client.get("/findings/"))  # the next visit starts there
 
 
 def test_the_search_box_filters_paths_messages_and_checks(tmp_path):
@@ -130,9 +132,9 @@ def test_the_list_can_be_grouped_by_folder(tmp_path):
 
 def test_an_empty_list_says_why(tmp_path):
     client, _, _, _ = course_page(tmp_path, [NOTE])
-    assert "hidden by the filters" in text(client.get("/"))
+    assert "hidden by the filters" in text(client.get("/findings/"))
     client, _, _, _ = course_page(tmp_path / "clean", [])
-    assert "No findings" in text(client.get("/"))
+    assert "No findings" in text(client.get("/findings/"))
 
 
 # The detail
@@ -162,7 +164,7 @@ def test_a_branch_shows_what_it_holds_and_offers_to_fix_it_all(tmp_path):
         "links", Severity.WARNING, "docs/B.md", 2, "Other.", Fix(2, "beta line", "b")
     )
     client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND, other])
-    [check_branch, *_] = group_ids(client.get("/"))
+    [check_branch, *_] = group_ids(client.get("/findings/"))
     detail = client.get("/detail/", {"g": check_branch})
     shown = text(detail)
     assert "3 findings" in shown
@@ -205,7 +207,7 @@ def test_fixing_a_branch_fixes_all_and_reports_on_it(tmp_path):
         "links", Severity.WARNING, "docs/B.md", 2, "Other.", Fix(2, "beta line", "b")
     )
     client, state, _, _ = course_page(tmp_path, [BROKEN, other])
-    [branch, *_] = group_ids(client.get("/"))
+    [branch, *_] = group_ids(client.get("/findings/"))
     response = client.post(
         "/act/fix-all/", {"g": branch, "filters": "1", "sev": ["error", "warning"]}
     )
@@ -227,7 +229,7 @@ def test_undo_and_clear_work_on_a_fixed_finding(tmp_path):
     client.post("/act/fix/", {"f": key(BROKEN)})
     settled(state)
     client.post("/act/clear/", {"f": key(BROKEN, "fixed")})
-    assert "Broken link." not in text(client.get("/"))
+    assert "Broken link." not in text(client.get("/findings/"))
     client.post("/act/fix/", {"f": key(SECOND)})  # no fix: refused, nothing kept
     client.post("/act/clear-all/")
     assert state.session.rows()[0].state == "open"
@@ -239,15 +241,17 @@ def test_undo_and_clear_work_on_a_fixed_finding(tmp_path):
 def test_ignoring_hides_a_finding_until_it_is_brought_back(tmp_path):
     client, _, _, _ = course_page(tmp_path)
     client.post("/act/ignore/", {"f": key(SECOND), "reason": "on purpose"})
-    assert "Second problem." not in text(client.get("/"))
+    assert "Second problem." not in text(client.get("/findings/"))
     shown = text(
-        client.get("/", {"filters": "1", "sev": ["error", "warning"], "ignored": "1"})
+        client.get(
+            "/findings/", {"filters": "1", "sev": ["error", "warning"], "ignored": "1"}
+        )
     )
     assert "IGNORED" in shown
     detail = text(client.get("/detail/", {"f": key(SECOND, "ignored")}))
     assert "on purpose" in detail
     client.post("/act/unignore/", {"f": key(SECOND, "ignored")})
-    assert "Second problem." in text(client.get("/"))
+    assert "Second problem." in text(client.get("/findings/"))
 
 
 def test_a_spelling_word_can_be_added_to_the_course_dictionary(tmp_path):
@@ -344,7 +348,7 @@ def test_asking_about_a_branch_shows_the_cost_first_then_a_report(tmp_path):
     client, state, _, _ = course_page(
         tmp_path, [SCKIT], chat=chat, keys={"openrouter": "sk-test"}
     )
-    [branch, *_] = group_ids(client.get("/"))
+    [branch, *_] = group_ids(client.get("/findings/"))
     detail = text(client.get("/detail/", {"g": branch}))
     assert "Ask AI about 1 error" in detail
     assert "1 request" in detail  # the estimate, shown before asking

@@ -4,19 +4,46 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Birdwatcher{% endblock %}</title>
+  <link rel="icon" href="{% static 'web/bird.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'web/app.css' %}">
   <script src="{% static 'web/htmx.min.js' %}" defer></script>
   <script src="{% static 'web/app.js' %}" defer></script>
 </head>
 <body class="{% block body_class %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-  <header class="topbar">
-    <a class="brand" href="{% url 'findings' %}">Birdwatcher</a>
-    {% block topbar %}<span class="course-name"></span>{% endblock %}
-    {% block topbar_actions %}<a class="topbar-link" href="{% url 'setup' %}">Setup</a>{% endblock %}
-  </header>
-  {% block content %}{% endblock %}
-  <div class="notices" id="notices" aria-live="polite">
-    {% include "web/_notices.html" %}
+<div class="app">
+  <nav class="rail" aria-label="Views">
+    <a class="logo" href="/" title="Birdwatcher">{% include "web/_bird.svg" %}</a>
+    {% if course %}
+    <a href="/" class="{% if rail == 'home' %}active{% endif %}" title="Home (h)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>Home</a>
+    <a href="/review/" class="{% if rail == 'review' %}active{% endif %}" title="Review, one finding at a time (v)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/></svg>Review</a>
+    <a href="/pages/" class="{% if rail == 'pages' %}active{% endif %}" title="The course's pages, as readers see them (g)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 13h8M8 16.5h6"/></svg>Pages</a>
+    <a href="/findings/" class="{% if rail == 'findings' %}active{% endif %}" title="Every finding in a list (l)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>All</a>
+    {% endif %}
+    <span class="spacer"></span>
+    <a href="/setup/" class="{% if rail == 'setup' %}active{% endif %}" title="Setup (s)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</a>
+  </nav>
+  <div class="main">
+    <header class="topbar">
+      {% if course %}
+        <span class="course-title" title="{{ course.path }}">{{ course.name }}</span>
+        {% if course.demo %}<span class="demo-tag" title="Birdwatcher's downloaded copy of the CS 212 course: for trying things out">DEMO</span>{% endif %}
+        {% include "web/_status.html" %}
+        <div class="topbar-actions">
+          <button type="button" data-act="rerun" hx-post="{% url 'act-rerun' %}" hx-swap="none" title="Check the course again (r)">Check again <span class="key">r</span></button>
+          <button type="button" class="quiet" data-act="rerun-fresh" hx-post="{% url 'act-rerun' %}" hx-vals='{"fresh": "1"}' hx-swap="none" title="Check again, asking every web site afresh instead of using today's answers">Ask sites afresh</button>
+        </div>
+      {% else %}
+        <span class="course-title">Birdwatcher</span>
+      {% endif %}
+    </header>
+    <div class="content {% block content_class %}{% endblock %}">{% block content %}{% endblock %}</div>
   </div>
+</div>
+<div class="notices" id="notices" aria-live="polite">{% include "web/_notices.html" %}</div>
 </body>
 </html>

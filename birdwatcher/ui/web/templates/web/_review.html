@@ -1,0 +1,86 @@
+<form id="review-state" hidden>
+  <input name="check" value="{{ check }}">
+  <input name="fixable" value="{% if fixable_only %}1{% endif %}">
+  <input name="skip" value="{{ skip }}">
+</form>
+<div class="review-top">
+  <div class="progress-row">
+    <b>{{ title }}</b>{% if fixable_only %}<span class="muted">(with fixes)</span>{% endif %}
+    <span class="muted">{{ left }} left · {{ done }} done</span>
+    <span class="progress" role="progressbar" aria-valuenow="{{ done }}" aria-valuemax="{{ done|add:left }}"><span style="width: {{ progress }}%"></span></span>
+  </div>
+  <nav class="pills" aria-label="Review one check">
+    <a class="pill{% if not check %} active{% endif %}" href="/review/">All</a>
+    {% for pill in pills %}<a class="pill{% if pill.id == check %} active{% endif %}" href="/review/?check={{ pill.id }}">{{ pill.title }} {{ pill.count }}</a>{% endfor %}
+  </nav>
+</div>
+
+{% if card %}{% with c=card %}
+<article class="card review-card" data-card="{{ c.key }}" data-id="{{ c.finding.id }}">
+  <header class="card-head">
+    <span class="badge {{ c.severity }}">{{ c.severity }}</span>
+    <b>{{ c.title }}</b>
+    <span class="muted small push">{% if c.can_fix %}A fix is ready{% elif c.can_add_word %}Your call: a typo, or a real word?{% else %}Needs your judgement{% endif %}</span>
+  </header>
+  <div class="where mono">{{ c.finding.path }} · {{ c.where }}</div>
+  <p class="message">{{ c.finding.message }}</p>
+  {% if excerpt %}
+  <div class="lines">
+    {% for line in excerpt %}
+      {% if line.current and c.fixed %}
+      <div class="del"><span class="n">{{ line.number }}</span><span class="s">−</span><span>{{ c.fixed.0 }}</span></div>
+      <div class="ins"><span class="n"></span><span class="s">+</span><span>{{ c.fixed.1 }}</span></div>
+      {% elif line.current %}
+      <div class="cur"><span class="n">{{ line.number }}</span><span class="s"></span><span>{{ c.line }}</span></div>
+      {% else %}
+      <div class="ctx"><span class="n">{{ line.number }}</span><span class="s"></span><span>{{ line.text }}</span></div>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if c.verdict %}
+  <div class="verdict">
+    <p><span class="badge ai">AI</span> <b>{% if c.keep %}keep: spelled as meant{% else %}typo: '{{ c.verdict.correction }}'{% endif %}</b></p>
+    <p>{{ c.verdict.reason|default:"No reason given." }} <span class="muted">({{ c.verdict.model }})</span></p>
+  </div>
+  {% endif %}
+  <div class="choices">
+    {% if c.can_fix %}<button type="button" class="primary" data-act="fix" data-trail="undo:{{ c.finding.id }}.fixed" hx-post="{% url 'act-fix' %}" hx-vals='{"f": "{{ c.key }}"}' hx-swap="none">Fix <span class="key">f</span></button>{% endif %}
+    {% if c.can_add_word %}<button type="button" class="{% if not c.can_fix %}primary{% endif %}" data-act="add-word" hx-post="{% url 'act-add-word' %}" hx-vals='{"f": "{{ c.key }}"}' hx-swap="none">Add to dictionary <span class="key">a</span></button>{% endif %}
+    {% if c.can_ask %}<button type="button" data-act="ask" hx-post="{% url 'act-ask' %}" hx-vals='{"f": "{{ c.key }}"}' hx-swap="none">{% if c.verdict %}Ask AI again{% else %}Ask AI{% endif %} <span class="key">m</span></button>{% endif %}
+    <button type="button" data-act="ignore" data-open-dialog="ignore-dialog">Ignore… <span class="key">i</span></button>
+    <button type="button" class="quiet" data-review="skip" data-id="{{ c.finding.id }}">Skip <span class="key">s</span></button>
+    <button type="button" class="quiet" data-review="back">Back <span class="key">←</span></button>
+  </div>
+  <div class="card-links">
+    <a href="#" data-act="open" hx-post="{% url 'act-open' %}" hx-vals='{"f": "{{ c.key }}"}' hx-swap="none">Open in editor <span class="key">o</span></a>
+    {% if c.is_page and c.finding.line %}<a href="/pages/?page={{ c.finding.path|urlencode }}&line={{ c.finding.line }}" data-act="see-page">See it on its page <span class="key">p</span></a>{% endif %}
+  </div>
+  <dialog id="ignore-dialog" class="dialog">
+    <form hx-post="{% url 'act-ignore' %}" hx-swap="none" data-trail="unignore:{{ c.finding.id }}.ignored" hx-on::after-request="this.closest('dialog').close()">
+      <input type="hidden" name="f" value="{{ c.key }}">
+      <h2>Ignore this finding?</h2>
+      <p>{{ c.finding.message }}</p>
+      <label for="ignore-reason">Why? (optional, kept with the ignore)</label>
+      <input type="text" id="ignore-reason" name="reason" autocomplete="off">
+      <div class="actions"><button type="submit" class="primary">Ignore</button><button type="button" data-close-dialog>Cancel</button></div>
+    </form>
+  </dialog>
+</article>
+{% endwith %}{% else %}
+<div class="card zero">
+  {% include "web/_bird.svg" %}
+  <h2>Inbox zero</h2>
+  <p class="muted">{% if check %}Nothing left in {{ title }}.{% else %}Every error and warning is handled. All quiet in the canopy.{% endif %}</p>
+  <a class="button" href="/">Back home</a>
+</div>
+{% endif %}
+
+{% if next %}
+<section>
+  <h2 class="section-title">Up next</h2>
+  <div class="up-next">
+    {% for item in next %}<div class="item"><span class="badge {{ item.severity }}">{{ item.severity }}</span><span class="clip">{{ item.finding.message }}</span><span class="muted mono small">{{ item.finding.path }}{% if item.finding.line %}:{{ item.finding.line }}{% endif %}</span></div>{% endfor %}
+  </div>
+</section>
+{% endif %}

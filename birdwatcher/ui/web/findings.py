@@ -343,7 +343,7 @@ def _detail_context(state, params):
     return context
 
 
-def _status_context(state, version=None):
+def status_context(state, version=None):
     session = state.session
     status = session.status()
     progress = status.progress
@@ -372,12 +372,13 @@ def findings(request):
         return redirect("setup")
     context = _list_context(state, request.GET)
     context.update(_detail_context(state, request.GET))
-    context.update(_status_context(state))
+    context.update(status_context(state))
     context.update(
         {
             "course_dir": str(state.session.course_dir),
             "is_demo": state.is_demo(state.session.course_dir),
             "notices": take_notices(),
+            "rail": "findings",
         }
     )
     return render(request, "web/findings.html", context)
@@ -414,7 +415,7 @@ def status(request):
     if state.session is None:
         return _to_setup()
     shown = request.GET.get("v")
-    context = _status_context(state)
+    context = status_context(state)
     context["notices"] = take_notices()
     context["oob"] = True
     response = render(request, "web/_status.html", context)
@@ -432,7 +433,7 @@ def _to_setup():
 # Actions
 
 
-def _answer(request, notices, select=None, changed=True, started=False):
+def answer(request, notices, select=None, changed=True, started=False):
     """An action's answer: its notices, and the page events it asks for."""
     notices = [notice for notice in notices if notice is not None]
     body = render_to_string(
@@ -454,7 +455,7 @@ def _row_or_none(state, request):
 
 
 def _gone(request):
-    return _answer(request, [Notice(GONE_ROW, ERROR)], changed=True)
+    return answer(request, [Notice(GONE_ROW, ERROR)], changed=True)
 
 
 def _posted_group(state, request):
@@ -472,7 +473,7 @@ def act_fix(request):
     notice = state.session.fix(row.finding.id)
     fixed = notice.level != ERROR
     select = f"{row.finding.id}.{FIXED}" if fixed else None
-    return _answer(request, [notice], select=select, started=fixed)
+    return answer(request, [notice], select=select, started=fixed)
 
 
 @require_POST
@@ -481,14 +482,14 @@ def act_fix_all(request):
     state = app_state()
     group = _posted_group(state, request)
     if group is None:
-        return _answer(request, [Notice(GONE_GROUP, ERROR)])
+        return answer(request, [Notice(GONE_GROUP, ERROR)])
     fixable = summarize(state.session, group).fixable
     report = state.session.fix_all([finding.id for finding in fixable], group.key)
     text = f"Fixed {report.fixed} of {report.total}."
     if report.failures:
         text += f" {len(report.failures)} could not be fixed; see the group."
     notice = Notice(text, WARNING if report.failures else "info")
-    return _answer(
+    return answer(
         request, [notice], select=f"{GROUP_SELECTION}{group.id}", started=True
     )
 
@@ -503,7 +504,7 @@ def act_undo(request):
     notice = state.session.undo(row.finding.id)
     undone = notice.level != ERROR
     select = f"{row.finding.id}.{OPEN}" if undone else None
-    return _answer(request, [notice], select=select, started=undone)
+    return answer(request, [notice], select=select, started=undone)
 
 
 @require_POST
@@ -513,14 +514,14 @@ def act_clear(request):
     row = _row_or_none(state, request)
     if row is None or row.state != FIXED:
         return _gone(request)
-    return _answer(request, [state.session.clear(row.finding.id)])
+    return answer(request, [state.session.clear(row.finding.id)])
 
 
 @require_POST
 def act_clear_all(request):
     """Forget every fixed finding of the course."""
     app_state().session.clear_all()
-    return _answer(
+    return answer(
         request, [Notice("Cleared every fix from the list; the files keep them.")]
     )
 
@@ -533,7 +534,7 @@ def act_ignore(request):
     if row is None or not row.is_open:
         return _gone(request)
     notice = state.session.ignore(row.finding.id, request.POST.get("reason", ""))
-    return _answer(request, [notice])
+    return answer(request, [notice])
 
 
 @require_POST
@@ -544,7 +545,7 @@ def act_unignore(request):
     if row is None or row.state != IGNORED:
         return _gone(request)
     notice = state.session.unignore(row.finding.id)
-    return _answer(request, [notice], select=f"{row.finding.id}.{OPEN}")
+    return answer(request, [notice], select=f"{row.finding.id}.{OPEN}")
 
 
 @require_POST
@@ -555,7 +556,7 @@ def act_add_word(request):
     if row is None or not row.is_open:
         return _gone(request)
     notice = state.session.add_word(row.finding.id)
-    return _answer(request, [notice], started=notice.level != ERROR)
+    return answer(request, [notice], started=notice.level != ERROR)
 
 
 @require_POST
@@ -565,7 +566,7 @@ def act_open(request):
     row = _row_or_none(state, request)
     if row is None:
         return _gone(request)
-    return _answer(request, [state.open_finding(row.finding)], changed=False)
+    return answer(request, [state.open_finding(row.finding)], changed=False)
 
 
 @require_POST
@@ -576,7 +577,7 @@ def act_view_editor(request):
     if row is None or row.state != FIXED:
         return _gone(request)
     finding = row.finding
-    return _answer(
+    return answer(
         request, [state.open_file(finding.path, finding.fix.line)], changed=False
     )
 
@@ -590,21 +591,21 @@ def act_view_site(request):
     if destination is None or not destination.url:
         return _gone(request)
     state.open_url(destination.url)
-    return _answer(request, [Notice(f"Opened {destination.url}")], changed=False)
+    return answer(request, [Notice(f"Opened {destination.url}")], changed=False)
 
 
 @require_POST
 def act_rerun(request):
     """Check the course again (fresh=1 asks every web site afresh)."""
     app_state().session.start_check(fresh=request.POST.get("fresh") == "1")
-    return _answer(request, [], started=True)
+    return answer(request, [], started=True)
 
 
 @require_POST
 def act_stop(request):
     """Stop what is running: the AI ask (after its current request) or the checks."""
     app_state().session.stop()
-    return _answer(request, [], changed=False, started=True)
+    return answer(request, [], changed=False, started=True)
 
 
 @require_POST
@@ -615,12 +616,12 @@ def act_ask(request):
     try:
         connection = state.ai_connection()
     except AiError as error:
-        return _answer(request, [Notice(str(error), ERROR)], changed=False)
+        return answer(request, [Notice(str(error), ERROR)], changed=False)
     session = state.session
     if request.POST.get("g"):
         group = _posted_group(state, request)
         if group is None:
-            return _answer(request, [Notice(GONE_GROUP, ERROR)])
+            return answer(request, [Notice(GONE_GROUP, ERROR)])
         ids = [finding.id for finding in summarize(session, group).askable]
         notice = session.ask_ai(ids, connection, group.key)
     else:
@@ -629,4 +630,4 @@ def act_ask(request):
             return _gone(request)
         notice = session.ask_ai([row.finding.id], connection)
     notice = notice or Notice("There is nothing here to ask about.")
-    return _answer(request, [notice], changed=False, started=notice.level != ERROR)
+    return answer(request, [notice], changed=False, started=notice.level != ERROR)

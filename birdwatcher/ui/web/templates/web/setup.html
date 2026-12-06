@@ -1,6 +1,5 @@
 {% extends "web/base.html" %}
 {% block title %}Setup · Birdwatcher{% endblock %}
-{% block topbar_actions %}{% if can_go_back %}<a class="topbar-link" href="{% url 'findings' %}">Back to findings</a>{% endif %}{% endblock %}
 {% block content %}
 <main class="setup">
   <form method="post" action="{% url 'setup' %}" class="setup-card" id="setup-form">

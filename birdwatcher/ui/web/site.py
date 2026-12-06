@@ -49,6 +49,7 @@ def configure():
                     "context_processors": [
                         "django.template.context_processors.csrf",
                         "birdwatcher.ui.web.context.page",
+                        "birdwatcher.ui.web.shell.shell",
                     ]
                 },
             }

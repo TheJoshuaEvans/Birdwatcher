@@ -57,7 +57,7 @@ def setup(request):
         status = state.demo_status()
         if status.busy or status.problem:
             return _setup_page(request, state, choice=choice)
-        return redirect("findings")
+        return redirect("home")
     if action.startswith(RECENT_ACTION):
         recent = state.config.recent if state.config else ()
         index = action.removeprefix(RECENT_ACTION)
@@ -66,7 +66,7 @@ def setup(request):
     problem = state.choose(choice)
     if problem:
         return _setup_page(request, state, choice=choice, problem=problem)
-    return redirect("findings")
+    return redirect("home")
 
 
 def _choice(post):
@@ -142,6 +142,7 @@ def _setup_page(request, state, choice=None, problem=None):
         "log_path": str(state.log_path),
         "log_size": f"{size / 1000:,.0f} KB" if size else "empty",
         "notices": take_notices(),
+        "rail": "setup",
         "chat_lines": list(state.chat.lines),
     }
     provider = PROVIDERS.get(choice.ai_provider) or PROVIDERS[DEFAULT_PROVIDER]

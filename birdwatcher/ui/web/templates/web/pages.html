@@ -1,0 +1,15 @@
+{% extends "web/base.html" %}
+{% block title %}{{ page_name|default:"Pages" }} · Birdwatcher{% endblock %}
+{% block content_class %}fill{% endblock %}
+{% block content %}
+<div class="pages-view">
+  <nav class="tree" id="tree" aria-label="The course's pages">
+    <input type="search" id="page-filter" placeholder="Find a page" aria-label="Find a page" autocomplete="off">
+    {% include "web/_tree.html" with node=tree %}
+  </nav>
+  <main class="reader" id="reader" data-line="{{ line }}"
+        hx-get="{% url 'reader' %}?page={{ page|urlencode }}{% if show_info %}&info=1{% endif %}" hx-trigger="findings-changed from:body" hx-swap="innerHTML">
+    {% include "web/_reader.html" %}
+  </main>
+</div>
+{% endblock %}

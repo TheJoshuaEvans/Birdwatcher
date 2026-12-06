@@ -1,0 +1,379 @@
+"""
+The web app's main views: Home (what is left, quick wins, by check, the
+worst pages), Review (one finding at a time, in a queue) and Pages (the
+course's pages rendered as readers see them, with each note beside its
+block). They act through the findings page's actions (/act/...), which ask
+the page to fetch its parts again (the findings-changed event).
+
+Addresses: / and /home/part/; /review/ and /review/card/ (check= keeps to
+one check, of every severity; fixable=1 keeps to findings with a fix;
+skip= is a comma-separated list of finding ids to put last); /pages/ and
+/pages/reader/ (page= the page, info=1 shows info notes, line= a line to
+show); /act/fix-check/ (POST, check=) fixes a check's fixable findings.
+
+Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
+"""
+
+from pathlib import Path
+
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+from birdwatcher.checks.spelling import word_of
+from birdwatcher.checks.spelling_triage import KEEP
+from birdwatcher.core.findings import Severity
+from birdwatcher.session.course import ERROR, WARNING, Notice
+from birdwatcher.session.pages import course_pages, page_blocks
+from birdwatcher.session.view import overview, problem_span, review_queue
+from birdwatcher.ui.web.context import take_notices
+from birdwatcher.ui.web.findings import answer
+from birdwatcher.ui.web.render import fixed_lines, marked_line, render_markdown
+from birdwatcher.ui.web.site import app_state
+
+UP_NEXT = 4  # findings shown after the review's card
+CARD_CONTEXT = 2  # lines shown above and below a review card's line
+OPEN_DEPTH = 2  # folder levels of the pages tree open at first
+
+
+def _no_course():
+    return redirect("setup")
+
+
+def _key(row):
+    return f"{row.finding.id}.{row.state}"
+
+
+def _line_text(session, finding, cache=None):
+    """A finding's line from its file ("" when there is none)."""
+    if finding.line is None:
+        return ""
+    cache = {} if cache is None else cache
+    if finding.path not in cache:
+        file = session.course_dir / finding.path
+        try:
+            cache[finding.path] = file.read_text(
+                encoding="utf-8", errors="replace"
+            ).splitlines()
+        except OSError:
+            cache[finding.path] = []
+    lines = cache[finding.path]
+    return lines[finding.line - 1] if finding.line <= len(lines) else ""
+
+
+def finding_item(state, row, cache=None):
+    """What a card or a note shows about an open (or ignored) finding."""
+    session = state.session
+    finding = row.finding
+    text = _line_text(session, finding, cache)
+    fixed = fixed_lines(text, finding) if text else None
+    verdict = session.verdict(finding) if row.is_open else None
+    return {
+        "row": row,
+        "key": _key(row),
+        "finding": finding,
+        "severity": finding.severity.value,
+        "title": session.check_titles().get(finding.check, finding.check),
+        "where": "whole file" if finding.line is None else f"line {finding.line}",
+        "line": marked_line(text, problem_span(text, finding))
+        if text and not fixed
+        else "",
+        "fixed": fixed,
+        "verdict": verdict,
+        "keep": verdict is not None and verdict.kind == KEEP,
+        "can_fix": row.is_open and finding.fix is not None,
+        "can_add_word": row.is_open and word_of(finding) is not None,
+        "can_ask": session.can_ask(row) and session.status().asking is None,
+        "is_page": finding.path.lower().endswith(".md"),
+    }
+
+
+# Home
+
+
+def _home_context(state):
+    summary = overview(state.session)
+    counts = summary.counts
+    total = sum(counts.values()) or 1
+    return {
+        "summary": summary,
+        "bars": [
+            {
+                "severity": severity.value,
+                "count": counts[severity],
+                "share": 100 * counts[severity] / total,
+            }
+            for severity in Severity
+        ],
+        "checks": [
+            {
+                "check": check,
+                "bars": _bars(check.counts),
+                "errors": check.counts[Severity.ERROR],
+            }
+            for check in summary.checks
+        ],
+        "wins": [
+            {"check": check, "example": check.fixable[0]}
+            for check in summary.quick_wins
+        ],
+        "pages": [
+            {
+                "page": page,
+                "name": Path(page.path).name,
+                "folder": str(Path(page.path).parent.as_posix()),
+                "bars": _bars(
+                    {
+                        Severity.ERROR: page.errors,
+                        Severity.WARNING: page.warnings,
+                        Severity.INFO: 0,
+                    }
+                ),
+                "total": page.errors + page.warnings,
+            }
+            for page in summary.pages
+        ],
+    }
+
+
+def _bars(counts):
+    total = sum(counts.values()) or 1
+    return [
+        {"severity": severity.value, "share": 100 * counts.get(severity, 0) / total}
+        for severity in Severity
+    ]
+
+
+def home(request):
+    """Home: what is left to do in the course."""
+    state = app_state()
+    if state.session is None:
+        return _no_course()
+    context = _home_context(state)
+    context.update({"rail": "home", "notices": take_notices()})
+    return render(request, "web/home.html", context)
+
+
+def home_part(request):
+    """Home's content, fetched again when the findings change."""
+    state = app_state()
+    if state.session is None:
+        return _no_course()
+    return render(request, "web/_home.html", _home_context(state))
+
+
+@require_POST
+def act_fix_check(request):
+    """Fix every fixable open finding of a check (check=)."""
+    state = app_state()
+    check_id = request.POST.get("check", "")
+    check = next((c for c in overview(state.session).checks if c.id == check_id), None)
+    if check is None or not check.fixable:
+        return answer(
+            request, [Notice("There is nothing in that check to fix now.", ERROR)]
+        )
+    report = state.session.fix_all(
+        [f.id for f in check.fixable], ("check", check.title)
+    )
+    text = f"Fixed {report.fixed} of {report.total}."
+    if report.failures:
+        text += f" {len(report.failures)} could not be fixed (their lines changed)."
+    notice = Notice(text, WARNING if report.failures else "info")
+    return answer(request, [notice], started=True)
+
+
+# Review
+
+
+def _review_context(state, params):
+    session = state.session
+    check = params.get("check") or None
+    fixable_only = params.get("fixable") == "1"
+    skipped = [item for item in params.get("skip", "").split(",") if item]
+    queue = review_queue(session, check, fixable_only)
+    queue = [r for r in queue if r.finding.id not in skipped] + [
+        r for r in queue if r.finding.id in skipped
+    ]
+
+    def in_scope(row):
+        finding = row.finding
+        if check and finding.check != check:
+            return False
+        if not check and finding.severity == Severity.INFO:
+            return False
+        return finding.fix is not None or not fixable_only
+
+    scope_ids = {row.finding.id for row in session.rows() if in_scope(row)}
+    open_ids = {row.finding.id for row in queue}
+    titles = session.check_titles()
+    per_check = {}
+    for row in session.rows():
+        if row.is_open:
+            per_check[row.finding.check] = per_check.get(row.finding.check, 0) + 1
+    cache = {}
+    return {
+        "check": check or "",
+        "fixable_only": fixable_only,
+        "skip": ",".join(skipped),
+        "title": titles.get(check, check) if check else "Everything that needs a look",
+        "card": finding_item(state, queue[0], cache) if queue else None,
+        "excerpt": _excerpt(session, queue[0].finding) if queue else [],
+        "next": [finding_item(state, row, cache) for row in queue[1 : 1 + UP_NEXT]],
+        "left": len(queue),
+        "done": len(scope_ids - open_ids),
+        "progress": 100 * len(scope_ids - open_ids) / len(scope_ids)
+        if scope_ids
+        else 100,
+        "pills": [
+            {"id": check_id, "title": titles.get(check_id, check_id), "count": count}
+            for check_id, count in per_check.items()
+        ],
+    }
+
+
+def _excerpt(session, finding):
+    """The lines around a finding, the finding's own line left for the card."""
+    excerpt = session.excerpt(finding)
+    if excerpt is None:
+        return []
+    return [
+        {
+            "number": excerpt.first + index,
+            "text": text,
+            "current": excerpt.first + index == excerpt.line,
+        }
+        for index, text in enumerate(excerpt.lines)
+        if abs(excerpt.first + index - excerpt.line) <= CARD_CONTEXT
+    ]
+
+
+def review(request):
+    """Review: the findings one at a time."""
+    state = app_state()
+    if state.session is None:
+        return _no_course()
+    context = _review_context(state, request.GET)
+    context.update({"rail": "review", "notices": take_notices()})
+    return render(request, "web/review.html", context)
+
+
+def review_card(request):
+    """Review's card, progress and what is next, fetched after each action."""
+    state = app_state()
+    if state.session is None:
+        return _no_course()
+    return render(request, "web/_review.html", _review_context(state, request.GET))
+
+
+# Pages
+
+
+def _tree(pages, counts, errors, current):
+    """The pages as nested folders: {"name", "folders", "files", "total"}."""
+    root = {"name": "", "folders": {}, "files": [], "total": 0}
+    for path in pages:
+        node = root
+        parts = path.split("/")
+        for part in parts[:-1]:
+            node = node["folders"].setdefault(
+                part, {"name": part, "folders": {}, "files": [], "total": 0}
+            )
+        node["files"].append(
+            {
+                "path": path,
+                "name": parts[-1].removesuffix(".md"),
+                "count": counts.get(path, 0),
+                "error": path in errors,
+                "current": path == current,
+            }
+        )
+
+    def finish(node, depth):
+        folders = [
+            finish(child, depth + 1) for _, child in sorted(node["folders"].items())
+        ]
+        node["folders"] = folders
+        node["total"] = sum(f["count"] for f in node["files"]) + sum(
+            f["total"] for f in folders
+        )
+        node["has_current"] = any(f["current"] for f in node["files"]) or any(
+            f["has_current"] for f in folders
+        )
+        node["open"] = depth < OPEN_DEPTH or node["has_current"]
+        return node
+
+    return finish(root, 0)
+
+
+def _reader_context(state, params):
+    session = state.session
+    show_info = params.get("info") == "1"
+    notes = [
+        row
+        for row in session.rows()
+        if row.is_open and (show_info or row.finding.severity != Severity.INFO)
+    ]
+    counts, errors = {}, set()
+    for row in notes:
+        counts[row.finding.path] = counts.get(row.finding.path, 0) + 1
+        if row.finding.severity == Severity.ERROR:
+            errors.add(row.finding.path)
+    pages = course_pages(session.course_dir)
+    page = params.get("page") or max(pages, key=lambda p: counts.get(p, 0), default="")
+    mine = sorted(
+        (row for row in notes if row.finding.path == page),
+        key=lambda row: (row.finding.line or 0, row.finding.check),
+    )
+    cache = {}
+    items = [finding_item(state, row, cache) for row in mine]
+    blocks = page_blocks(session.course_dir, page) if page else None
+    context = {
+        "page": page,
+        "page_name": Path(page).name.removesuffix(".md") if page else "",
+        "folder": Path(page).parent.as_posix() if page else "",
+        "show_info": show_info,
+        "line": params.get("line", ""),
+        "tree": _tree(pages, counts, errors, page),
+        "notes": items,
+        "missing": page and blocks is None and page.lower().endswith(".md"),
+    }
+    if blocks is None:
+        context["rows"] = None
+        return context
+    placed = set()
+    rows = []
+    for block in blocks:
+        here = [item for item in items if block.holds(item["finding"].line)]
+        placed.update(item["key"] for item in here)
+        rows.append(
+            {
+                "block": block,
+                "html": render_markdown(block.text),
+                "notes": here,
+                "tone": "error"
+                if any(i["severity"] == "error" for i in here)
+                else "noted"
+                if here
+                else "",
+            }
+        )
+    context["rows"] = rows
+    context["loose"] = [item for item in items if item["key"] not in placed]
+    return context
+
+
+def pages(request):
+    """Pages: the course as readers see it, with its notes."""
+    state = app_state()
+    if state.session is None:
+        return _no_course()
+    context = _reader_context(state, request.GET)
+    context.update({"rail": "pages", "notices": take_notices()})
+    return render(request, "web/pages.html", context)
+
+
+def reader(request):
+    """A page and its notes, fetched again when the findings change."""
+    state = app_state()
+    if state.session is None:
+        return _no_course()
+    return render(request, "web/_reader.html", _reader_context(state, request.GET))

@@ -6,10 +6,17 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 
 from django.urls import path
 
-from birdwatcher.ui.web import ai_views, findings, views
+from birdwatcher.ui.web import ai_views, findings, views, workspace
 
 urlpatterns = [
-    path("", findings.findings, name="findings"),
+    path("", workspace.home, name="home"),
+    path("home/part/", workspace.home_part, name="home-part"),
+    path("review/", workspace.review, name="review"),
+    path("review/card/", workspace.review_card, name="review-card"),
+    path("pages/", workspace.pages, name="pages"),
+    path("pages/reader/", workspace.reader, name="reader"),
+    path("act/fix-check/", workspace.act_fix_check, name="act-fix-check"),
+    path("findings/", findings.findings, name="findings"),
     path("list/", findings.findings_list, name="list"),
     path("detail/", findings.detail, name="detail"),
     path("status/", findings.status, name="status"),

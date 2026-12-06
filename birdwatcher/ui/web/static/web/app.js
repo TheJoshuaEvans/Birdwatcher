@@ -166,7 +166,6 @@ const ACTION_KEYS = {
   w: ["view-site"],
   a: ["add-word"],
   m: ["ask", "ask-group"],
-  r: ["rerun"],
   x: ["stop"],
 };
 
@@ -181,6 +180,125 @@ function press(names) {
   return false;
 }
 
+// Review: skipping, going back, and its keys
+
+const trail = []; // what Back undoes: "undo:KEY", "unignore:KEY" or "unskip:ID"
+
+function reviewState() {
+  return document.getElementById("review-state");
+}
+
+function refreshReview() {
+  htmx.trigger(document.body, "findings-changed", {});
+}
+
+function skip(id) {
+  const state = reviewState();
+  if (!state || !id) return;
+  const skipped = state.elements.skip.value.split(",").filter(Boolean);
+  if (!skipped.includes(id)) skipped.push(id);
+  state.elements.skip.value = skipped.join(",");
+  trail.push(`unskip:${id}`);
+  refreshReview();
+}
+
+function back() {
+  const step = trail.pop();
+  if (!step) return;
+  const [what, value] = [step.slice(0, step.indexOf(":")), step.slice(step.indexOf(":") + 1)];
+  if (what === "unskip") {
+    const state = reviewState();
+    state.elements.skip.value = state.elements.skip.value.split(",").filter((id) => id && id !== value).join(",");
+    refreshReview();
+  } else {
+    htmx.ajax("POST", `/act/${what}/`, { values: { f: value }, swap: "none", source: document.body });
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const reviewButton = event.target.closest("[data-review]");
+  if (reviewButton) {
+    if (reviewButton.dataset.review === "skip") skip(reviewButton.dataset.id);
+    else back();
+    return;
+  }
+  const recorded = event.target.closest("button[data-trail]");
+  if (recorded) trail.push(recorded.dataset.trail);
+});
+
+document.addEventListener("submit", (event) => {
+  const recorded = event.target.closest("form[data-trail]");
+  if (recorded) trail.push(recorded.dataset.trail);
+});
+
+const REVIEW_KEYS = {
+  f: ["fix"],
+  a: ["add-word"],
+  m: ["ask"],
+  i: ["ignore"],
+  o: ["open"],
+  p: ["see-page"],
+};
+
+function reviewKey(event) {
+  const card = document.querySelector("[data-card]");
+  if (!reviewState()) return false;
+  const key = event.key;
+  if ((key === "s" || key === "ArrowRight") && card) skip(card.dataset.id);
+  else if (key === "ArrowLeft") back();
+  else if (key in REVIEW_KEYS) return press(REVIEW_KEYS[key]);
+  else return false;
+  return true;
+}
+
+// Pages: the tree's filter, notes lighting their block, landing on a line
+
+function centerIn(pane, element) {
+  // Scroll the pane itself: scrollIntoView would scroll every ancestor too.
+  const top = element.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+  pane.scrollTop = top - pane.clientHeight / 2 + element.clientHeight / 2;
+}
+
+function blockFor(line) {
+  return [...document.querySelectorAll(".block")].find(
+    (block) => line >= +block.dataset.start && line <= +block.dataset.end,
+  );
+}
+
+function landOnPage() {
+  const tree = document.getElementById("tree");
+  const current = tree?.querySelector("a.active");
+  if (current) centerIn(tree, current);
+  const reader = document.getElementById("reader");
+  const line = Number(reader?.dataset.line);
+  const block = line && blockFor(line);
+  if (block) {
+    centerIn(reader, block);
+    block.classList.add("lit");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", landOnPage);
+
+document.addEventListener("mouseover", (event) => {
+  const note = event.target.closest(".note[data-line]");
+  document.querySelectorAll(".block.lit").forEach((block) => block.classList.remove("lit"));
+  if (note && note.dataset.line) blockFor(Number(note.dataset.line))?.classList.add("lit");
+});
+
+document.addEventListener("input", (event) => {
+  if (event.target.id !== "page-filter") return;
+  const words = event.target.value.toLowerCase().split(/\s+/).filter(Boolean);
+  document.querySelectorAll("#tree a[data-page]").forEach((link) => {
+    link.hidden = !words.every((word) => link.dataset.page.toLowerCase().includes(word));
+  });
+  if (words.length) document.querySelectorAll("#tree details").forEach((folder) => (folder.open = true));
+});
+
+// Getting around: h home, v review, g pages, l all findings, r check again,
+// s setup (on Review, s skips).
+const VIEW_KEYS = { h: "/", v: "/review/", g: "/pages/", l: "/findings/" };
+
 document.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (document.querySelector("dialog[open]")) return;
@@ -189,7 +307,29 @@ document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") event.target.blur();
     return;
   }
-  if (!filtersForm()) return; // the shortcuts belong to the findings page
+  if (reviewKey(event)) {
+    event.preventDefault();
+    return;
+  }
+  const key = event.key;
+  if (key in VIEW_KEYS) {
+    window.location.href = VIEW_KEYS[key];
+  } else if (key === "r") {
+    press(["rerun"]);
+  } else if (key === "s" && !filtersForm()) {
+    window.location.href = "/setup/";
+  } else {
+    return;
+  }
+  event.preventDefault();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (document.querySelector("dialog[open]")) return;
+  const typing = event.target.closest?.("input, select, textarea");
+  if (typing) return;
+  if (!filtersForm()) return; // the list page's own keys
   const key = event.key;
   if (key === "j" || key === "n" || key === "ArrowDown") {
     step(1);

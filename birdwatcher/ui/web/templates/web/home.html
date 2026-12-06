@@ -1,0 +1,7 @@
+{% extends "web/base.html" %}
+{% block title %}Home · Birdwatcher{% endblock %}
+{% block content %}
+<div class="home" id="home" hx-get="{% url 'home-part' %}" hx-trigger="findings-changed from:body" hx-swap="innerHTML">
+  {% include "web/_home.html" %}
+</div>
+{% endblock %}
