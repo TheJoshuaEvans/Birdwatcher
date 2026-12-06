@@ -416,18 +416,27 @@ def test_a_correction_with_capitals_is_used_as_given(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("path", "text", "line"),
+    ("path", "text", "line", "before", "after"),
     [
-        ("docs/a.md", "Text\n```python\nimport sckit\n```\n", 3),
-        ("docs/a.md", "Run `import sckit` first.\n", 1),
-        ("docs/a.py", "import sckit\n", 1),
-        ("docs/a.md", "Call sckit_tree now.\n", 1),
+        ("docs/a.md", "Text\n```python\nimport sckit\n```\n", 3, "sckit", "scikit"),
+        ("docs/a.md", "Run `import sckit` first.\n", 1, "sckit", "scikit"),
+        ("docs/a.py", "import sckit\n", 1, "sckit", "scikit"),
+        ("docs/a.md", "Call sckit_tree now.\n", 1, "sckit_tree", "scikit_tree"),
     ],
     ids=["code-block", "inline-code", "code-file", "part-of-a-name"],
 )
-def test_a_typo_in_code_gets_no_fix(tmp_path, path, text, line):
+def test_a_typo_in_code_is_fixed_in_its_own_spot(
+    tmp_path, path, text, line, before, after
+):
     write(tmp_path, path, text)
     finding = spelling("sckit", path, line)
+    fix = ai_fix(tmp_path, finding, verdict("sckit", correction="scikit"))
+    assert fix == Fix(line, before, after)
+
+
+def test_no_fix_where_the_text_first_comes_inside_another_word(tmp_path):
+    write(tmp_path, "docs/a.md", "Mysckits and sckit.\n")
+    finding = spelling("sckit", "docs/a.md", 1)
     assert ai_fix(tmp_path, finding, verdict("sckit", correction="scikit")) is None
 
 

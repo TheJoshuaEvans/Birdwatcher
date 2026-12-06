@@ -31,7 +31,7 @@ from django.views.decorators.http import require_POST
 from birdwatcher.core.ai import AiError
 from birdwatcher.core.config import DEFAULT_SHOWN_SEVERITIES
 from birdwatcher.core.findings import Severity
-from birdwatcher.session.course import ERROR, Notice
+from birdwatcher.session.course import ERROR, INFO, WARNING, Notice
 from birdwatcher.session.rows import FIXED, IGNORED
 from birdwatcher.session.view import Filters
 from birdwatcher.ui.web.context import take_notices
@@ -212,6 +212,24 @@ def _row_or_none(state, request):
 
 def _gone(request):
     return answer(request, [Notice(GONE_ROW, ERROR)], changed=True)
+
+
+@require_POST
+def act_fix_alike(request):
+    """Fix a finding (f=) and every finding like it in its file that has a
+    fix (CourseSession.alike), checking once afterwards."""
+    state = app_state()
+    row = _row_or_none(state, request)
+    if row is None or not row.is_open:
+        return _gone(request)
+    session = state.session
+    ids = session.alike(row.finding.path).get(row.finding.id, (row.finding.id,))
+    report = session.fix_all(ids)
+    text = f"Fixed {report.fixed} of {report.total}."
+    if report.failures:
+        text += f" {len(report.failures)} could not be fixed (their lines changed)."
+    notice = Notice(text, WARNING if report.failures else INFO)
+    return answer(request, [notice], started=report.fixed > 0)
 
 
 @require_POST

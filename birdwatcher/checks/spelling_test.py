@@ -206,20 +206,58 @@ def test_a_listed_compound_is_known_only_as_a_whole(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("path", "text"),
+    ("path", "text", "line", "before", "after"),
     [
-        ("docs/Page.md", "Hello\n```python\nmy_datset = load()\n```\n"),
-        ("docs/Page.md", "Use `datset` here.\n"),
-        ("docs/lab.py", "datset = load()\n"),
+        (
+            "docs/Page.md",
+            "Hello\n```python\nmy_datset = load()\n```\n",
+            3,
+            "my_datset",
+            "my_dataset",
+        ),
+        ("docs/Page.md", "Use `datset` here.\n", 1, "datset", "dataset"),
+        ("docs/Page.md", "Call `myDatset()` first.\n", 1, "myDatset", "myDataset"),
+        ("docs/lab.py", "datset = load()\n", 1, "datset", "dataset"),
+        ("docs/app.js", "const DatsetView = 1;\n", 1, "DatsetView", "DatasetView"),
     ],
-    ids=["code-block", "inline-code", "python-file"],
+    ids=["code-block", "inline-code", "identifier", "python-file", "capitalised-part"],
 )
-def test_code_is_checked_but_never_fixed(tmp_path, path, text):
+def test_code_and_names_are_fixed_in_their_own_spot(
+    tmp_path, path, text, line, before, after
+):
     write(tmp_path, path, text)
     finding = only(tmp_path)
-    assert finding.message.startswith("'datset'")
-    assert finding.path == path
-    assert finding.fix is None
+    assert finding.message.startswith("'datset'") or finding.message.startswith(
+        "'Datset'"
+    )
+    assert (finding.fix.line, finding.fix.before, finding.fix.after) == (
+        line,
+        before,
+        after,
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "fixed"),
+    [
+        ("docs/build.js", "var htmls = [];\n", False),
+        ("docs/Page.md", "Keep `htmls` short.\n", False),
+        ("docs/Page.md", "All the htmls are here.\n", True),
+    ],
+    ids=["code-file", "inline-code", "prose"],
+)
+def test_code_gets_no_correction_a_name_cannot_hold(tmp_path, path, text, fixed):
+    write(tmp_path, path, text)
+    finding = only(tmp_path)
+    assert "html's" in finding.message  # the one suggestion has an apostrophe
+    assert (finding.fix is not None) is fixed
+
+
+def test_each_of_a_lines_repeats_gets_the_same_fix(tmp_path):
+    write(tmp_path, "docs/lab.py", "datset = datset + 1\n")
+    fixes = {(f.fix.before, f.fix.after) for f in check_spelling(tmp_path)}
+    assert fixes == {("datset", "dataset")}
+    assert len(check_spelling(tmp_path)) == 2
 
 
 @pytest.mark.parametrize(
@@ -230,8 +268,9 @@ def test_code_is_checked_but_never_fixed(tmp_path, path, text):
 def test_javascript_and_css_are_checked_as_code(tmp_path, path, text):
     write(tmp_path, path, text)
     finding = only(tmp_path)
-    assert (finding.path, finding.fix) == (path, None)
+    assert finding.path == path
     assert finding.message.startswith("'datset'")
+    assert (finding.fix.before, finding.fix.after) == ("datset", "dataset")
 
 
 @pytest.mark.parametrize("name", ["jquery.min.js", "bootstrap.min.css"])

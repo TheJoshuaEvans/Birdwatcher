@@ -393,6 +393,59 @@ def test_fixed_and_unknown_findings_cannot_be_ignored_or_fixed(tmp_path):
         assert action("nosuchfinding").level == ERROR
 
 
+# Findings that say the same thing in one file
+
+REPEATS = [
+    Finding(
+        "spelling",
+        Severity.WARNING,
+        "docs/S.md",
+        n,
+        "'datset' typo.",
+        Fix(n, "datset", "dataset"),
+    )
+    for n in (5, 2)
+] + [
+    Finding(
+        "spelling",
+        Severity.WARNING,
+        "docs/S.md",
+        4,
+        "'Datset' typo.",
+        Fix(4, "Datset", "Dataset"),
+    ),
+    Finding(
+        "spelling",
+        Severity.WARNING,
+        "docs/A.md",
+        1,
+        "'datset' typo.",
+        Fix(1, "datset", "dataset"),
+    ),
+]
+
+
+def test_findings_alike_in_a_file_are_grouped_in_line_order(tmp_path):
+    session = checked(make_session(tmp_path, Checks(REPEATS)))
+    late, early, capital, elsewhere = REPEATS
+    alike = session.alike("docs/S.md")
+    assert alike[early.id] == alike[late.id] == (early.id, late.id)
+    assert capital.id not in alike  # a different message: alone
+    assert elsewhere.id not in alike  # another file
+    session.ignore(late.id)
+    assert session.alike("docs/S.md") == {}  # only open findings count
+
+
+def test_findings_alike_can_be_fixed_together(tmp_path):
+    session = checked(make_session(tmp_path, Checks(REPEATS)))
+    page = session.course_dir / "docs" / "S.md"
+    page.write_text("x\ndatset one\nx\nDatset\ndatset two\n", encoding="utf-8")
+    early = REPEATS[1]
+    report = session.fix_all(session.alike("docs/S.md")[early.id])
+    assert (report.fixed, report.total) == (2, 2)
+    assert session.wait(WAIT)
+
+
 # Ignoring files and folders
 
 

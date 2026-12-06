@@ -24,16 +24,16 @@ import re
 from dataclasses import dataclass, field
 
 from birdwatcher.checks.spelling import (
-    fixable_in_place,
     line_at,
     same_case,
+    word_fix,
     word_of,
     words_in,
 )
 from birdwatcher.core.activity import AI, activity
 from birdwatcher.core.ai import AiError
 from birdwatcher.core.course_store import read_entries, write_entries
-from birdwatcher.core.findings import Fix, Severity
+from birdwatcher.core.findings import Severity
 
 TYPO, KEEP = "typo", "keep"  # the verdicts a model can give
 WORDS_PER_REQUEST = 40  # questions (a word in its line) asked in one request
@@ -433,11 +433,10 @@ def ai_fix(course_dir, finding, verdict):
     """
     The fix a typo verdict gives a spelling finding.
 
-    A fix is offered only where the spelling check itself could fix a word:
-    in prose (not code: renaming one use of a name breaks code), standing
-    alone, and the first occurrence of its text on the line. The correction
-    takes the word's capital when the correction is all lowercase;
-    otherwise it is used as given.
+    The fix corrects the word in its own spot, as the spelling check's own
+    fixes do (spelling.word_fix): in prose or code, the name it is part of
+    kept around it. The correction takes the word's capital when the
+    correction is all lowercase; otherwise it is used as given.
 
     Args:
         course_dir (Path): The course's root folder.
@@ -446,8 +445,8 @@ def ai_fix(course_dir, finding, verdict):
 
     Returns:
         Fix | None: The replacement on the finding's line, or None (no
-            verdict, a KEEP verdict, another check's finding, the word in
-            code, or the file or line gone).
+            verdict, a KEEP verdict, another check's finding, a fix that
+            would land elsewhere on the line, or the file or line gone).
     """
     word = word_of(finding)
     if word is None or finding.line is None:
@@ -459,12 +458,12 @@ def ai_fix(course_dir, finding, verdict):
         return None
     line, code_spans = found
     located = next((w for w in words_in(line) if w.text == word), None)
-    if located is None or not fixable_in_place(located, line, code_spans):
+    if located is None:
         return None
     correction = verdict.correction
     if correction.islower():
         correction = same_case(word, correction)
-    return Fix(finding.line, word, correction)
+    return word_fix(located, line, finding.line, correction, code_spans)
 
 
 def load_verdicts(path, course_dir):

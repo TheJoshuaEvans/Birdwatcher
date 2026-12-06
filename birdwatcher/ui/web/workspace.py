@@ -600,6 +600,7 @@ def _reader_context(state, params, with_tree=False):
     )
     cache = {}
     items = [finding_item(state, row, cache) for row in mine]
+    _add_alike(session, page, rows, items)
     kind, blocks, shown = _shown_as(session.course_dir, page)
     open_rows = [row for row in rows if row.is_open]
     context = {
@@ -656,6 +657,24 @@ def _reader_context(state, params, with_tree=False):
     context["rows"] = rows
     context["loose"] = [item for item in items if item["key"] not in placed]
     return context
+
+
+def _add_alike(session, page, rows, items):
+    """Tell each note about the findings like it in the file (session.alike):
+    item["alike"] = {"count", "lines", "fixable"}."""
+    alike = session.alike(page) if page else {}
+    if not alike:
+        return
+    found = {row.finding.id: row.finding for row in rows if row.is_open}
+    for item in items:
+        ids = alike.get(item["finding"].id) if item["row"].is_open else None
+        if ids:
+            group = [found[i] for i in ids if i in found]
+            item["alike"] = {
+                "count": len(group),
+                "lines": sorted({f.line for f in group if f.line is not None}),
+                "fixable": sum(1 for f in group if f.fix is not None),
+            }
 
 
 def _shown_as(course_dir, path):

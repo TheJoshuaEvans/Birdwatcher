@@ -61,6 +61,7 @@ RUN = re.compile(
 )
 CONTRACTION = re.compile(r"(?:n't|'s|'re|'ve|'ll|'d|'m)$", re.IGNORECASE)
 PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
+WORD_CHAR = re.compile(r"[\w'\N{RIGHT SINGLE QUOTATION MARK}]")
 INLINE_CODE = re.compile(r"(`+).+?\1")
 QUOTED_WORD = re.compile(r"^'([^']+)'")
 
@@ -75,11 +76,16 @@ class Word:
         column (int): Where it starts in the line, from 0.
         standalone (bool): True when it is a whole token of its own, not a
             part of an identifier such as max_length or maxLength.
+        token (str): The token it is part of, as written (the word itself
+            when standalone; a contraction's ending left off).
+        token_column (int): Where the token starts in the line.
     """
 
     text: str
     column: int
     standalone: bool
+    token: str = ""
+    token_column: int = 0
 
 
 def words_in(line, whole_known=None):
@@ -140,10 +146,55 @@ def _token_words(text, start):
     parts = list(PART.finditer(text))
     whole = len(parts) == 1 and parts[0].group(0) == text
     return [
-        Word(part.group(0), start + part.start(), whole)
+        Word(part.group(0), start + part.start(), whole, text, start)
         for part in parts
         if len(part.group(0)) >= MIN_LENGTH and not part.group(0).isupper()
     ]
+
+
+def word_fix(word, line, number, correction, code_spans=()):
+    """
+    The fix that corrects one word in its own spot: its token (the word, or
+    the name it is part of, such as myFunciton) with the word's part replaced
+    by the correction, everything else in the token kept.
+
+    A Fix replaces the first occurrence of its text on the line, so there is
+    no fix when the token's text first comes inside another word or inside
+    something the check leaves out (a link, an address); an identical token
+    earlier on the line is fine, since it gets the same correction.
+
+    Args:
+        word (Word): The word, as words_in found it in the line.
+        line (str): The line, as in the file.
+        number (int): The line's number.
+        correction (str): The word's replacement, in the case to write.
+        code_spans (list[tuple[int, int]] | None): The line's inline code
+            spans, as line_at gives them (None: the whole line is code). In
+            code or inside a name, only a correction made of letters is a
+            fix: a name cannot hold an apostrophe or a space.
+
+    Returns:
+        Fix | None: The fix, or None when it would land elsewhere.
+    """
+    in_code = code_spans is None or any(
+        start <= word.column < end for start, end in code_spans
+    )
+    if (in_code or not word.standalone) and not correction.isalpha():
+        return None
+    token = word.token or word.text
+    first = line.find(token)
+    if first != word.token_column:
+        # Columns are kept when what is left out is blanked.
+        checked = LEFT_OUT.sub(lambda match: " " * len(match.group(0)), line)
+        end = first + len(token)
+        inside = (first > 0 and WORD_CHAR.match(line[first - 1])) or (
+            end < len(line) and WORD_CHAR.match(line[end])
+        )
+        if first < 0 or inside or checked[first:end] != token:
+            return None
+    at = word.column - word.token_column
+    fixed = token[:at] + correction + token[at + len(word.text) :]
+    return Fix(number, token, fixed)
 
 
 def check_spelling(repo_root, skip=None):
@@ -199,8 +250,9 @@ def check_spelling(repo_root, skip=None):
                     continue
                 severity, options = found
                 fix = None
-                if len(options) == 1 and fixable_in_place(word, line, code_spans):
-                    fix = Fix(number, word.text, same_case(word.text, options[0]))
+                if len(options) == 1:
+                    correction = same_case(word.text, options[0])
+                    fix = word_fix(word, line, number, correction, code_spans)
                 message = _message(word.text, severity, options)
                 findings.append(Finding(CHECK, severity, path, number, message, fix))
     return sorted(findings, key=lambda finding: (finding.path, finding.line))
@@ -228,26 +280,6 @@ def line_at(repo_root, path, number):
         if found == number:
             return line, code_spans
     return None
-
-
-def fixable_in_place(word, line, code_spans):
-    """
-    Whether a word can be replaced on its line without changing anything
-    else: it is in prose (not code), stands alone (not part of a name such as
-    max_length), and is the first occurrence of its text on the line.
-
-    Args:
-        word (Word): The word, as words_in found it in the line.
-        line (str): The line.
-        code_spans (list[tuple[int, int]] | None): As line_at gives them.
-
-    Returns:
-        bool: True when a fix to the word is safe.
-    """
-    in_code = code_spans is None or any(
-        start <= word.column < end for start, end in code_spans
-    )
-    return word.standalone and not in_code and line.find(word.text) == word.column
 
 
 def same_case(word, replacement):

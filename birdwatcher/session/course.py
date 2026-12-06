@@ -602,6 +602,32 @@ class CourseSession:
         self.start_check()
         return Notice(f"Fixed {finding.path}, line {finding.fix.line}.")
 
+    def alike(self, path):
+        """
+        The open findings in a file that say the same thing (the same check
+        and message: for spelling, the same word with the same correction),
+        grouped.
+
+        Args:
+            path (str): The file, relative to the course folder.
+
+        Returns:
+            dict[str, tuple[str, ...]]: For each finding with others alike,
+                the ids of all of them (itself included) in line order;
+                findings alone are left out.
+        """
+        groups = {}
+        for row in self.rows():
+            finding = row.finding
+            if row.is_open and finding.path == path:
+                groups.setdefault((finding.check, finding.message), []).append(finding)
+        alike = {}
+        for group in groups.values():
+            if len(group) > 1:
+                ids = tuple(f.id for f in sorted(group, key=lambda f: f.line or 0))
+                alike.update(dict.fromkeys(ids, ids))
+        return alike
+
     def fix_all(self, finding_ids):
         """
         Apply the fixes of open findings, skipping any that fail, record them,

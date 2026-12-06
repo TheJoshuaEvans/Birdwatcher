@@ -21,6 +21,7 @@ urlpatterns = [
     path("act/fix-check/", workspace.act_fix_check, name="act-fix-check"),
     path("status/", actions.status, name="status"),
     path("act/fix/", actions.act_fix, name="act-fix"),
+    path("act/fix-alike/", actions.act_fix_alike, name="act-fix-alike"),
     path("act/undo/", actions.act_undo, name="act-undo"),
     path("act/clear/", actions.act_clear, name="act-clear"),
     path("act/ignore/", actions.act_ignore, name="act-ignore"),

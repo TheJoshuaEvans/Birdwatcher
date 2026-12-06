@@ -19,6 +19,7 @@ from birdwatcher.session.app_test import FakeDemo
 from birdwatcher.session.course_test import (
     BROKEN,
     PAGE_A,
+    REPEATS,
     SCKIT,
     SECOND,
     SLOW_TITLE,
@@ -127,6 +128,27 @@ def test_an_action_on_a_finding_that_is_gone_says_so(tmp_path):
     client, _, _, _ = course_page(tmp_path)
     response = client.post("/act/fix/", {"f": "gone.open"})
     assert "no longer there" in text(response)
+
+
+def test_a_note_says_where_else_in_the_file_it_is_and_fixes_them_all(tmp_path):
+    client, state, _, _ = course_page(tmp_path, REPEATS)
+    page = state.session.course_dir / "docs" / "S.md"
+    page.write_text("x\ndatset one\nx\nDatset\ndatset two\n", encoding="utf-8")
+    shown = page_text(client, "docs/S.md")
+    assert "2 times in this file (lines 2, 5)" in shown
+    assert "Fix all 2" in shown
+    early = REPEATS[1]
+    response = client.post("/act/fix-alike/", {"f": key(early)})
+    assert "Fixed 2 of 2" in text(response)
+    settled(state)
+    assert (
+        page.read_text(encoding="utf-8") == "x\ndataset one\nx\nDatset\ndataset two\n"
+    )
+
+
+def test_a_note_alone_in_its_file_offers_no_fix_all(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND])
+    assert "Fix all" not in page_text(client, "docs/A.md")
 
 
 # Ignoring and the dictionary
