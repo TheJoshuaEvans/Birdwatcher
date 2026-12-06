@@ -1,6 +1,6 @@
 [project]
 name = "birdwatcher"
-version = "0.2.1"
+version = "1.0.0"
 description = "Watches course materials for consistency problems and blind spots"
 readme = "README.md"
 authors = [
