@@ -124,6 +124,34 @@ def test_a_page_is_rendered_with_each_note_beside_its_block(tmp_path):
     assert "<script>alert" not in body  # the course's page cannot run anything
 
 
+def notes_beside(body, start, end):
+    found = re.search(
+        rf'<div class="block[^"]*" data-start="{start}" data-end="{end}"[^>]*>.*?</div>\s*<div class="notes">(.*?)</div>\s*</div>',
+        body,
+        re.DOTALL,
+    )
+    return found.group(1) if found else ""
+
+
+def test_a_note_on_a_blank_line_sits_beside_the_block_above(tmp_path):
+    blank = Finding("links", Severity.ERROR, "docs/A.md", 4, "On a blank line.")
+    client, state, _, _ = course_page(tmp_path, [blank])
+    (state.session.course_dir / "docs" / "A.md").write_text(MARKDOWN, encoding="utf-8")
+    body = html(client.get("/files/", {"page": "docs/A.md"}))
+    assert "On a blank line." in notes_beside(body, 3, 3)
+    assert "Notes about the whole file" not in text_of(body)
+
+
+def test_a_note_above_every_block_is_about_the_whole_file(tmp_path):
+    top = Finding("links", Severity.ERROR, "docs/A.md", 2, "In the front matter.")
+    client, state, _, _ = course_page(tmp_path, [top])
+    page = state.session.course_dir / "docs" / "A.md"
+    page.write_text("---\ntitle: A\n---\n# Title\n", encoding="utf-8")
+    body = html(client.get("/files/", {"page": "docs/A.md"}))
+    whole = body[body.index('class="whole-file"') :]
+    assert "In the front matter." in whole[: whole.index("</section>")]
+
+
 def test_a_page_that_is_not_there_says_so(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN])
     assert "not in the course" in text(client.get("/files/", {"page": "docs/nope.md"}))
@@ -271,11 +299,11 @@ def test_a_code_file_shows_as_source_with_notes_beside_its_lines(tmp_path):
     client, _, _, _ = with_files(tmp_path, [SCRIPT])
     body = html(client.get("/files/", {"page": "docs/js/app.js"}))
     block = re.search(
-        r'<div class="block[^"]*" data-start="1" data-end="4"[^>]*>(.*?)</div>\s*<div class="notes">(.*?)</div>\s*</div>',
+        r'<div class="block[^"]*" data-start="1" data-end="5"[^>]*>(.*?)</div>\s*<div class="notes">(.*?)</div>\s*</div>',
         body,
         re.DOTALL,
     )
-    assert block, "the first block, lines 1 to 4, with its notes beside it"
+    assert block, "the first block, lines 1 to 5 (its blank line), with its notes"
     source, notes = block.groups()
     assert "// retuns one" in text_of(source) and "2" in text_of(source)
     assert "Odd word: retuns." in text_of(notes)

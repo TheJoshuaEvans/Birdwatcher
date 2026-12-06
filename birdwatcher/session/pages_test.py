@@ -75,14 +75,26 @@ SOURCE = (
 def test_a_source_file_is_split_at_blank_lines_keeping_every_line(tmp_path):
     write(tmp_path, "docs/js/app.js", SOURCE)
     blocks = source_blocks(tmp_path, "docs/js/app.js")
-    assert [(b.start, b.end) for b in blocks] == [(1, 3), (6, 7)]
-    assert blocks[0].text == "function a() {\n  return 1;\n}"
+    assert [(b.start, b.end) for b in blocks] == [(1, 5), (6, 7)]
+    assert blocks[0].text == "function a() {\n  return 1;\n}\n\n"  # blanks too
 
 
 def test_a_source_file_keeps_its_first_lines_and_fences(tmp_path):
     write(tmp_path, "notes.txt", "---\nnot front matter\n```\n\nstill split\n")
     blocks = source_blocks(tmp_path, "notes.txt")
-    assert [(b.start, b.end) for b in blocks] == [(1, 3), (5, 5)]
+    assert [(b.start, b.end) for b in blocks] == [(1, 4), (5, 5)]
+
+
+def test_a_source_files_blank_lines_go_with_the_block_above(tmp_path):
+    # Lines of spaces are blank too; blank lines at the top open the first block.
+    write(tmp_path, "a.py", "\n  \nx = 1\n\t\ny = 2\n")
+    blocks = source_blocks(tmp_path, "a.py")
+    assert [(b.start, b.end) for b in blocks] == [(1, 4), (5, 5)]
+
+
+def test_a_source_file_of_blank_lines_is_one_block(tmp_path):
+    write(tmp_path, "blank.py", " \n\n")
+    assert [(b.start, b.end) for b in source_blocks(tmp_path, "blank.py")] == [(1, 2)]
 
 
 def test_an_empty_source_file_has_no_blocks(tmp_path):

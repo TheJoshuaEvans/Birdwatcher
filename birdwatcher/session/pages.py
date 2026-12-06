@@ -108,7 +108,9 @@ def page_blocks(course_dir, path):
 def source_blocks(course_dir, path):
     """
     A text file of the course (code, HTML, styles) split into blocks for
-    showing as source: lines separated by blank lines, every line kept.
+    showing as source, every line kept: a block starts at a line with text
+    after a blank line and runs through the blank lines after it (blank lines
+    at the top belong to the first block). A line of only spaces is blank.
 
     Args:
         course_dir (Path): The course folder.
@@ -136,15 +138,14 @@ def source_blocks(course_dir, path):
         lines = data.decode("utf-8").splitlines()
     except UnicodeDecodeError:
         return None
-    blocks, start = [], None
+    blocks, start, had_text = [], 1, False
     for number, line in enumerate(lines, start=1):
-        if not line.strip():
-            if start is not None:
-                blocks.append(_block(lines, start, number - 1))
-                start = None
-        elif start is None:
+        text = bool(line.strip())
+        if text and had_text and not lines[number - 2].strip():
+            blocks.append(_block(lines, start, number - 1))
             start = number
-    if start is not None:
+        had_text = had_text or text
+    if lines:
         blocks.append(_block(lines, start, len(lines)))
     return blocks
 

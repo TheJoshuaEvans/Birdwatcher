@@ -658,11 +658,10 @@ def _reader_context(state, params, with_tree=False):
     if blocks is None:
         context["rows"] = None
         return context
-    placed = set()
+    beside = {item["key"]: _block_for(blocks, item["finding"].line) for item in items}
     rows = []
-    for block, html in zip(blocks, shown, strict=True):
-        here = [item for item in items if block.holds(item["finding"].line)]
-        placed.update(item["key"] for item in here)
+    for index, (block, html) in enumerate(zip(blocks, shown, strict=True)):
+        here = [item for item in items if beside[item["key"]] == index]
         rows.append(
             {
                 "block": block,
@@ -672,8 +671,22 @@ def _reader_context(state, params, with_tree=False):
             }
         )
     context["rows"] = rows
-    context["loose"] = [item for item in items if item["key"] not in placed]
+    context["loose"] = [item for item in items if beside[item["key"]] is None]
     return context
+
+
+def _block_for(blocks, line):
+    """The index of the block a note on `line` shows beside: the block holding
+    the line, else the nearest one above it (a blank line between blocks);
+    None for no line or a line above every block (front matter)."""
+    if line is None:
+        return None
+    above = None
+    for index, block in enumerate(blocks):
+        if block.start > line:
+            break
+        above = index
+    return above
 
 
 def _add_alike(session, page, rows, items):
