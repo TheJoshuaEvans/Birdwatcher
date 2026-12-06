@@ -15,6 +15,8 @@ import logging
 import httpx2
 import pytest
 
+from birdwatcher.core.activity import AI
+from birdwatcher.core.activity_test import anywhere, collecting
 from birdwatcher.core.ai import (
     CUSTOM,
     LOCAL,
@@ -436,6 +438,36 @@ def test_a_request_is_logged_in_full(caplog):
         assert text in logged  # the model and every message sent
     assert "Paris" in logged and "google/gemma" in logged  # the answer
     assert "12" in logged and "3" in logged  # tokens read and written
+
+
+def test_a_request_and_its_answer_are_activity_with_the_prompt_and_the_reply():
+    with collecting() as feed:
+        chat(
+            openrouter(), CONVERSATION, transport=answering(200, completion()).transport
+        )
+    request, answer = feed.events()
+    assert (request.kind, answer.kind) == (AI, AI)
+    assert "Capital of France?" in request.details
+    assert "Paris" in answer.details
+
+
+def test_listing_models_is_activity():
+    with collecting() as feed:
+        list_models(openrouter(), transport=answering(200, {"data": []}).transport)
+    assert [event.kind for event in feed.events()] == [AI, AI]
+
+
+def test_the_api_key_is_never_in_the_activity_feed():
+    with collecting() as feed:
+        for status, body in ((200, completion()), (401, {"error": {"message": "no"}})):
+            with contextlib.suppress(AiError):
+                chat(
+                    openrouter(),
+                    CONVERSATION,
+                    transport=answering(status, body).transport,
+                )
+    assert anywhere(feed)
+    assert SECRET not in anywhere(feed)
 
 
 def test_a_failed_request_is_logged_with_its_reason(caplog):

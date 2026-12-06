@@ -16,6 +16,7 @@ from pathlib import Path
 
 from birdwatcher.checks import ALL_CHECKS
 from birdwatcher.checks.spelling_triage import VERDICT_FILE
+from birdwatcher.core.activity import KEY, OPEN, SETTINGS, activity
 from birdwatcher.core.ai import (
     PROVIDERS,
     AiError,
@@ -155,9 +156,12 @@ class AppState:
             folder picker: starts at a folder, returns the choice or None when
             cancelled, raises OSError when it cannot be shown. None means
             there is none.
+        activity (ActivityFeed | None): This launch's activity events
+            (core.activity), for the Activity page; None means none are kept.
 
     Attributes:
         chat (TestChat): The setup page's test chat.
+        activity (ActivityFeed | None): The `activity` given.
     """
 
     def __init__(
@@ -174,8 +178,10 @@ class AppState:
         send_chat=chat,
         fetch_models=list_models,
         choose_folder=None,
+        activity=None,
     ):
         self.config_path = Path(config_path)
+        self.activity = activity
         self._choose_folder = choose_folder
         self._fetch_models = fetch_models
         self.chat = TestChat(send_chat)
@@ -255,6 +261,7 @@ class AppState:
                 choice.ai_provider,
                 choice.ai_model,
                 f" at {choice.ai_url}" if choice.ai_url else "",
+                extra=activity(SETTINGS),
             )
             if self.session is None or not _same(self.session.course_dir, course_dir):
                 self._open(course_dir)
@@ -383,7 +390,8 @@ class AppState:
         """Forget everything saved but the activity log (see the class docs)
         and close the course."""
         _log.info(
-            "RESET SETTINGS: settings, fix log, ignores, link cache, verdicts, keys"
+            "RESET SETTINGS: settings, fix log, ignores, link cache, verdicts, keys",
+            extra=activity(SETTINGS),
         )
         with self._lock:
             if self.session is not None:
@@ -478,7 +486,11 @@ class AppState:
         except OSError as error:
             _log.warning("the %s key could not be saved: %s", provider_id, error)
             return str(error)
-        _log.info("a %s key was saved (in the system keyring)", provider_id)
+        _log.info(
+            "a %s key was saved (in the system keyring)",
+            provider_id,
+            extra=activity(KEY),
+        )
         return None
 
     def forget_key(self, provider_id):
@@ -488,7 +500,7 @@ class AppState:
         Args:
             provider_id (str): The provider.
         """
-        _log.info("the saved %s key was forgotten", provider_id)
+        _log.info("the saved %s key was forgotten", provider_id, extra=activity(KEY))
         self.keys.delete(provider_id)
 
     def list_models(self, provider_id, url):
@@ -580,7 +592,9 @@ class AppState:
             editor.open(self.session.course_dir / path, line)
         except OSError as error:
             return Notice(f"Could not open the editor: {error}", ERROR)
-        _log.info("opened %s line %d in %s", path, line, editor.name)
+        _log.info(
+            "opened %s line %d in %s", path, line, editor.name, extra=activity(OPEN)
+        )
         if not editor.opens_at_line and line > 1:
             return Notice(f"{editor.name} opens files at the top: look at line {line}.")
         return Notice(f"Opened {path} in {editor.name}.", INFO)
@@ -592,7 +606,7 @@ class AppState:
         Args:
             url (str): The address.
         """
-        _log.info("opened %s", url)
+        _log.info("opened %s", url, extra=activity(OPEN))
         self._open_url(url)
 
     # The activity log
@@ -619,7 +633,7 @@ class AppState:
             int: How many files were deleted.
         """
         deleted = delete_log(self.log_path)
-        _log.info("activity log deleted (%d files)", deleted)
+        _log.info("activity log deleted (%d files)", deleted, extra=activity(SETTINGS))
         return deleted
 
     def wait(self, timeout=None):

@@ -20,6 +20,8 @@ from http import HTTPStatus
 import openai
 import truststore
 
+from birdwatcher.core.activity import AI, activity
+
 OPENROUTER, GEMINI, OPENAI, LOCAL, CUSTOM = (
     "openrouter",
     "gemini",
@@ -372,12 +374,14 @@ def chat(connection, messages, transport=None):
             it said, when it said something.
     """
     messages = list(messages)
+    prompt = "\n\n".join(f"{m['role']}:\n{m['content']}" for m in messages)
     _log.info(
         "request to %s, model %s at %s: %d messages",
         connection.provider.name,
         connection.model,
         connection.base_url,
         len(messages),
+        extra=activity(AI, details=prompt),
     )
     for message in messages:
         _log.debug("%s:\n%s", message["role"], message["content"])
@@ -405,6 +409,7 @@ def chat(connection, messages, transport=None):
         usage.prompt_tokens if usage else "?",
         usage.completion_tokens if usage else "?",
         choice.finish_reason if choice else "no choices",
+        extra=activity(AI, details=text),
     )
     _log.debug("answer:\n%s", text)
     if not text:
@@ -442,7 +447,10 @@ def list_models(connection, transport=None):
         AiError: As for chat.
     """
     _log.info(
-        "listing the models of %s at %s", connection.provider.name, connection.base_url
+        "listing the models of %s at %s",
+        connection.provider.name,
+        connection.base_url,
+        extra=activity(AI),
     )
     try:
         with _explained(connection):
@@ -453,7 +461,7 @@ def list_models(connection, transport=None):
         _log.warning("listing models failed: %s", error)
         raise
     models = [_model_info(model) for model in page.data]
-    _log.info("%d models listed", len(models))
+    _log.info("%d models listed", len(models), extra=activity(AI))
     return sorted(models, key=lambda model: model.id)
 
 

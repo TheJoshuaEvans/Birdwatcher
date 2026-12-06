@@ -25,6 +25,7 @@ from birdwatcher.checks.spelling_triage import (
     triage,
     verdict_key,
 )
+from birdwatcher.core.activity import AI, CHECK, FIX, IGNORE, UNDO, WORD, activity
 from birdwatcher.core.dictionary import DictionaryError, add_words
 from birdwatcher.core.fix_log import FixedFinding, load_fixed, save_fixed
 from birdwatcher.core.fixes import FixError, apply_fix, undo_fix
@@ -354,6 +355,7 @@ class CourseSession:
                 "checking %s%s",
                 self.course_dir,
                 " (asking web sites afresh)" if fresh else "",
+                extra=activity(CHECK),
             )
 
         def should_stop():
@@ -419,6 +421,7 @@ class CourseSession:
             count,
             "finding" if count == 1 else "findings",
             " (stopped before the end)" if run.stopped else "",
+            extra=activity(CHECK),
         )
         if run.stopped:
             if self._run is None:
@@ -456,11 +459,11 @@ class CourseSession:
         """
         with self._lock:
             if self._asking is not None and not self._ask_stop.is_set():
-                _log.info("stop asking after the current request")
+                _log.info("stop asking after the current request", extra=activity(AI))
                 self._ask_stop.set()
                 return True
             if self._running and not self._stop_asked.is_set():
-                _log.info("stop checking")
+                _log.info("stop checking", extra=activity(CHECK))
                 self._stop_asked.set()
                 return True
             return False
@@ -658,7 +661,7 @@ class CourseSession:
                 apply_fix(self.course_dir / finding.path, finding.fix)
             except FixError as error:
                 return Notice(f"Not fixed: {error}", ERROR)
-            _log.info("fixed %s", _describe_fix(finding))
+            _log.info("fixed %s", _describe_fix(finding), extra=activity(FIX))
             self._fixed.append(FixedFinding(finding, self._now()))
             self._save_fixed()
         self.start_check()
@@ -693,7 +696,9 @@ class CourseSession:
                     )
                     failures.append((finding, str(error)))
                     continue
-                _log.info("fix all: fixed %s", _describe_fix(finding))
+                _log.info(
+                    "fix all: fixed %s", _describe_fix(finding), extra=activity(FIX)
+                )
                 self._fixed.append(FixedFinding(finding, self._now()))
             self._save_fixed()
             report = FixAllReport(
@@ -723,7 +728,7 @@ class CourseSession:
                 undo_fix(self.course_dir / finding.path, finding.fix)
             except FixError as error:
                 return Notice(f"Not undone: {error}", ERROR)
-            _log.info("undid %s", _describe_fix(finding))
+            _log.info("undid %s", _describe_fix(finding), extra=activity(UNDO))
             self._fixed.remove(entry)
             self._save_fixed()
         self.start_check()
@@ -746,7 +751,9 @@ class CourseSession:
             entry = self._fixed_entry(finding_id)
             if entry is None:
                 return Notice(GONE, ERROR)
-            _log.info("cleared the fix of %s", _describe(entry.finding))
+            _log.info(
+                "cleared the fix of %s", _describe(entry.finding), extra=activity(FIX)
+            )
             self._fixed.remove(entry)
             self._save_fixed()
         return Notice("Cleared the fix from the list; the file keeps it.")
@@ -755,7 +762,7 @@ class CourseSession:
         """Forget every fixed finding of the course, leaving the files as they
         are."""
         with self._lock:
-            _log.info("cleared all %d fixes", len(self._fixed))
+            _log.info("cleared all %d fixes", len(self._fixed), extra=activity(FIX))
             self._fixed = []
             self._save_fixed()
 
@@ -781,7 +788,10 @@ class CourseSession:
                 return Notice(GONE, ERROR)
             reason = reason.strip()
             _log.info(
-                "ignored %s, reason: %s", _describe(row.finding), reason or "(none)"
+                "ignored %s, reason: %s",
+                _describe(row.finding),
+                reason or "(none)",
+                extra=activity(IGNORE),
             )
             self._ignores.append(ignore_finding(row.finding, reason, self._now()))
             self._save_ignores()
@@ -801,7 +811,7 @@ class CourseSession:
             row = self._row(finding_id, IGNORED)
             if row is None:
                 return Notice(GONE, ERROR)
-            _log.info("un-ignored %s", _describe(row.finding))
+            _log.info("un-ignored %s", _describe(row.finding), extra=activity(IGNORE))
             self._ignores = [i for i in self._ignores if not i.matches(row.finding)]
             self._save_ignores()
         return Notice("No longer ignored.")
@@ -832,7 +842,7 @@ class CourseSession:
                 written = add_words(self.course_dir, [word])
             except DictionaryError as error:
                 return Notice(f"Not added: {error}", ERROR)
-            _log.info("added '%s' to %s", word, written)
+            _log.info("added '%s' to %s", word, written, extra=activity(WORD))
         self.start_check()
         return Notice(f"Added '{word}' to {written.name}.")
 
@@ -901,6 +911,7 @@ class CourseSession:
             count,
             len(questions),
             ", ".join(question.word for question in questions),
+            extra=activity(AI),
         )
         self._spawn(
             self._ask_in_background, connection, questions, findings, group_key, stop

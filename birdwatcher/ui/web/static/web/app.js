@@ -418,7 +418,7 @@ document.addEventListener("input", (event) => {
 
 // Getting around: h home, v review, g pages, l all findings, r check again,
 // s setup (on Review, s skips).
-const VIEW_KEYS = { h: "/", v: "/review/", g: "/pages/", l: "/findings/" };
+const VIEW_KEYS = { h: "/", v: "/review/", g: "/pages/", l: "/findings/", t: "/activity/" };
 
 document.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -471,3 +471,30 @@ document.addEventListener("keydown", (event) => {
   }
   event.preventDefault();
 });
+
+// The Activity page: a chip per kind shows or hides its events, and counts
+// them, new events included.
+
+function refreshActivity() {
+  const rows = document.getElementById("activity-rows");
+  if (!rows) return;
+  const chips = [...document.querySelectorAll("#activity-chips input")];
+  const hidden = new Set(chips.filter((chip) => !chip.checked).map((chip) => chip.value));
+  const counts = {};
+  rows.querySelectorAll(".event").forEach((row) => {
+    counts[row.dataset.kind] = (counts[row.dataset.kind] || 0) + 1;
+    row.hidden = hidden.has(row.dataset.kind);
+  });
+  chips.forEach((chip) => {
+    const label = chip.closest(".chip");
+    const count = counts[chip.value] || 0;
+    label.querySelector(".chip-count").textContent = count;
+    label.classList.toggle("none", count === 0);
+  });
+}
+
+document.addEventListener("change", (event) => {
+  if (event.target.closest("#activity-chips")) refreshActivity();
+});
+document.addEventListener("htmx:oobAfterSwap", refreshActivity);
+document.addEventListener("DOMContentLoaded", refreshActivity);

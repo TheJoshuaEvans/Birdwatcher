@@ -33,6 +33,7 @@ from birdwatcher.ui.console import print_event, print_findings, print_summary
 from birdwatcher.ui.tui.app import BirdwatcherApp
 from birdwatcher.ui.web.launch import run_web
 from birdwatcher.ui.web.server import DEFAULT_PORT, is_serving_process, watch_dev
+from birdwatcher.ui.web.terminal import Terminal
 
 EXIT_OK = 0
 EXIT_FAILED = 2  # no usable course folder (argparse also uses 2 for bad usage)
@@ -102,7 +103,7 @@ def main(
     args = _parser().parse_args(argv)
     environ = os.environ if environ is None else environ
     if args.dev and args.command is None and not is_serving_process(environ):
-        watch_web = watch_web or watch_dev
+        watch_web = watch_web or partial(watch_dev, say=Terminal().say)
         return watch_web(args.port, not args.no_browser)
     config_path = Path(config_path or default_config_path())
     handler = start_logging(config_path.with_name(LOG_FILE))

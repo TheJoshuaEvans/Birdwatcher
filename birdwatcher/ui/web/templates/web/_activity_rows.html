@@ -1,0 +1,6 @@
+{% for row in rows %}<li class="event k-{{ row.kind }}" data-kind="{{ row.kind }}">
+  <time>{{ row.time }}</time>
+  <span class="kind"><span class="sym" aria-hidden="true">{{ row.symbol }}</span> {{ row.kind }}</span>
+  {% if row.details %}<details><summary>{{ row.message }}</summary><pre>{{ row.details }}</pre></details>{% else %}<span class="event-message">{{ row.message }}</span>{% endif %}
+</li>
+{% endfor %}

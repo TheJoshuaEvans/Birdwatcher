@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 import pytest
 
 from birdwatcher.checks.spelling_triage import KEEP
+from birdwatcher.core.activity import AI, CHECK, FIX, IGNORE, UNDO, WORD
+from birdwatcher.core.activity_test import collecting, has_event
 from birdwatcher.core.ai import AiError, Reply, connect
 from birdwatcher.core.check import Check
 from birdwatcher.core.findings import Finding, Fix, Severity
@@ -518,6 +520,44 @@ def test_the_version_changes_whenever_the_list_may_have(tmp_path):
 
 def test_a_notice_is_a_sentence_with_a_level():
     assert Notice("Done.").level != ERROR
+
+
+# The activity feed
+
+
+def test_what_a_session_does_is_activity(tmp_path):
+    chat = FakeChat({"sckit": "scikit"})
+    checks = Checks([BROKEN, SECOND, SCKIT])
+    with collecting() as feed:
+        session = checked(make_session(tmp_path, checks, chat))
+        session.fix(BROKEN.id)
+        assert session.wait(WAIT)
+        session.undo(BROKEN.id)
+        assert session.wait(WAIT)
+        session.fix(BROKEN.id)
+        assert session.wait(WAIT)
+        session.clear_all()
+        session.ignore(SECOND.id, "on purpose")
+        session.unignore(SECOND.id)
+        session.ask_ai([SCKIT.id], connection())
+        assert session.wait(WAIT)
+        session.add_word(SCKIT.id)
+        assert session.wait(WAIT)
+    for kind, words in (
+        (CHECK, f"checking {session.course_dir}"),
+        (CHECK, "3 findings"),
+        (FIX, "fixed docs/A.md"),
+        (UNDO, "undid docs/A.md"),
+        (FIX, "cleared all"),
+        (IGNORE, "ignored links docs/B.md"),
+        (IGNORE, "un-ignored links docs/B.md"),
+        (AI, f"asking {AI_MODEL}"),
+        (AI, "verdict"),
+        (WORD, "added 'sckit'"),
+    ):
+        assert has_event(feed, kind, words), (kind, words)
+    # A run's per-check timings stay in the log file.
+    assert not any("findings in" in event.message for event in feed.events())
 
 
 if __name__ == "__main__":

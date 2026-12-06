@@ -1,0 +1,21 @@
+{% extends "web/base.html" %}
+{% block title %}Activity · Birdwatcher{% endblock %}
+{% block content %}
+<section class="activity">
+  <header class="activity-head">
+    <h1>Activity</h1>
+    <p class="muted">What Birdwatcher has done since it started, newest first, as its terminal shows it. The activity log file (see Setup) keeps everything, in more detail.</p>
+    <div class="chips" id="activity-chips" role="group" aria-label="Show">
+      {% for chip in chips %}
+      <label class="chip k-{{ chip.kind }}"><input type="checkbox" value="{{ chip.kind }}" checked> <span class="sym" aria-hidden="true">{{ chip.symbol }}</span> {{ chip.kind }} <span class="chip-count">0</span></label>
+      {% endfor %}
+    </div>
+  </header>
+  {% include "web/_activity_poll.html" %}
+  <ol class="activity-rows" id="activity-rows">
+    {% include "web/_activity_rows.html" %}
+    <li class="empty">Nothing yet.</li>
+  </ol>
+  {% if dropped %}<p class="muted">Older events are no longer kept here; the activity log file has them.</p>{% endif %}
+</section>
+{% endblock %}

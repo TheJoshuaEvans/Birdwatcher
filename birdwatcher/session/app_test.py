@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from birdwatcher.core.activity import KEY, OPEN, SETTINGS
+from birdwatcher.core.activity_test import anywhere, collecting, has_event
 from birdwatcher.core.ai import AiError, ModelInfo, Reply, memory_key_store
 from birdwatcher.core.config import Config, load_config, save_config
 from birdwatcher.core.demo import DemoError
@@ -80,11 +82,19 @@ class Desktop:
 
 
 def make_state(
-    tmp_path, checks=None, demo=None, environ=None, chat=None, picker=None, models=None
+    tmp_path,
+    checks=None,
+    demo=None,
+    environ=None,
+    chat=None,
+    picker=None,
+    models=None,
+    activity=None,
 ):
     """An AppState with its settings in tmp_path/settings (none saved yet),
     a fake desktop and a fake demo, and its desktop fakes. The folder picker,
-    the chat and the model list fail the test unless fakes are given."""
+    the chat and the model list fail the test unless fakes are given; it has
+    `activity` as its activity feed (None: none)."""
     desktop = Desktop(
         {
             "vscode": FakeEditor("vscode", "VS Code"),
@@ -103,6 +113,7 @@ def make_state(
         send_chat=chat or no_network,
         fetch_models=models or no_network,
         choose_folder=picker or no_picker,
+        activity=activity,
     )
     return state, desktop
 
@@ -461,6 +472,26 @@ def test_addresses_open_in_the_browser(tmp_path):
     state, desktop = make_state(tmp_path)
     state.open_url("https://example.org/a#b")
     assert desktop.urls == ["https://example.org/a#b"]
+
+
+def test_what_the_app_does_is_activity(tmp_path):
+    with collecting() as feed:
+        state, _, course = opened_state(tmp_path)
+        state.open_finding(BROKEN)
+        state.open_url("https://example.org/a")
+        state.save_key("gemini", SAVED_KEY)
+        state.forget_key("gemini")
+        state.reset()
+    for kind, words in (
+        (SETTINGS, f"settings saved: course {course}"),
+        (OPEN, "opened"),
+        (OPEN, "https://example.org/a"),
+        (KEY, "gemini key was saved"),
+        (KEY, "gemini key was forgotten"),
+        (SETTINGS, "RESET"),
+    ):
+        assert has_event(feed, kind, words), (kind, words)
+    assert SAVED_KEY not in anywhere(feed)
 
 
 def test_a_choice_defaults_to_the_settings_defaults():

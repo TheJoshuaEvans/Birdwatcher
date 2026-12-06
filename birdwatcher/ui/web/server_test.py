@@ -15,6 +15,8 @@ import urllib.request
 import pytest
 from django.utils import autoreload
 
+from birdwatcher.core.activity import RESTART, SERVER
+from birdwatcher.core.activity_test import collecting, has_event
 from birdwatcher.session.app_test import make_state
 from birdwatcher.ui.web.server import (
     PORT_TAKEN_STATUS,
@@ -234,9 +236,19 @@ def test_a_serving_process_logs_each_changed_file(tmp_path, caplog):
     def change_a_file(main):
         autoreload.file_changed.send(sender=None, file_path=changed)
 
-    with caplog.at_level(logging.INFO):
+    with caplog.at_level(logging.INFO), collecting() as feed:
         serve_dev(dict, port=free_port(), reloader=change_a_file)
     assert any(str(changed) in record.getMessage() for record in caplog.records)
+    assert has_event(feed, RESTART, str(changed))
+
+
+def test_serving_and_stopping_are_activity(tmp_path):
+    state, _ = make_state(tmp_path)
+    with collecting() as feed:
+        server = start_server(state, port=0)
+        server.stop()
+    assert has_event(feed, SERVER, f"serving at {server.url}")
+    assert has_event(feed, SERVER, "stopped")
 
 
 def test_a_serving_processes_environment_is_marked():

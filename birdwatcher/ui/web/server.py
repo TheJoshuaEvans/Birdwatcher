@@ -19,6 +19,7 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from django.utils import autoreload
 
+from birdwatcher.core.activity import RESTART, SERVER, activity
 from birdwatcher.ui.web.site import (
     APP_NAME,
     browser_reload_installed,
@@ -67,7 +68,7 @@ class Server:
         self._httpd.shutdown()
         self._httpd.server_close()
         self._thread.join()
-        _log.info("web app stopped at %s", self.url)
+        _log.info("web app stopped at %s", self.url, extra=activity(SERVER))
 
 
 def running_birdwatcher(port, timeout=1.0):
@@ -130,7 +131,7 @@ def start_server(state, port=DEFAULT_PORT, dev=False):
         target=httpd.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True
     )
     thread.start()
-    _log.info("web app serving at %s", url)
+    _log.info("web app serving at %s", url, extra=activity(SERVER))
     return Server(url, httpd, thread)
 
 
@@ -319,7 +320,7 @@ def serve_dev(make_state, port=DEFAULT_PORT, say=print, reloader=None):
 def _log_changed_file(sender, file_path, **kwargs):
     # Returns None: whether the change restarts the process is up to
     # Django's and django-browser-reload's receivers.
-    _log.info("developer mode: %s changed", file_path)
+    _log.info("developer mode: %s changed", file_path, extra=activity(RESTART))
 
 
 def _port_taken(port):

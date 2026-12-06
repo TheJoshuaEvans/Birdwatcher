@@ -11,6 +11,7 @@ import webbrowser
 
 from platformdirs import user_cache_dir
 
+from birdwatcher.core.activity import start_activity, stop_activity
 from birdwatcher.core.demo import DemoCourse
 from birdwatcher.session.app import AppState
 from birdwatcher.ui.system import (
@@ -20,15 +21,18 @@ from birdwatcher.ui.system import (
     system_key_store,
 )
 from birdwatcher.ui.web.server import DEFAULT_PORT, serve, serve_dev
+from birdwatcher.ui.web.terminal import Terminal
 
 
-def desktop_state(config_path):
+def desktop_state(config_path, activity=None):
     """
     An application state on this computer's desktop, with the saved course
     opened (when it can be).
 
     Args:
         config_path (Path): The settings file.
+        activity (ActivityFeed | None): This launch's activity events, for
+            the Activity page.
 
     Returns:
         AppState: The state.
@@ -42,6 +46,7 @@ def desktop_state(config_path):
         keys=system_key_store(),
         environ=os.environ,
         choose_folder=choose_folder_in_process,
+        activity=activity,
     )
     state.start()
     return state
@@ -51,7 +56,8 @@ def run_web(config_path, port=DEFAULT_PORT, open_browser=True, dev=False):
     """
     Run the web app on this computer until Ctrl+C (see server.serve), or as
     developer mode's serving process (see server.serve_dev), which never
-    opens the browser: its watcher does.
+    opens the browser: its watcher does. Either way the terminal shows each
+    activity event (ui.web.terminal), and the Activity page lists them.
 
     Args:
         config_path (Path): The settings file.
@@ -63,7 +69,23 @@ def run_web(config_path, port=DEFAULT_PORT, open_browser=True, dev=False):
         int: The process's exit status (server.RESTART_STATUS when developer
             mode should start a new serving process).
     """
-    if dev:
-        return serve_dev(lambda: desktop_state(config_path), port=port)
-    serve(desktop_state(config_path), port=port, open_browser=open_browser)
-    return 0
+    terminal = Terminal()
+    feed = start_activity()
+    feed.listen(terminal.show)
+    try:
+        if dev:
+            # The watcher has said where the app is; restarts show as events.
+            return serve_dev(
+                lambda: desktop_state(config_path, feed),
+                port=port,
+                say=lambda text: None,
+            )
+        serve(
+            desktop_state(config_path, feed),
+            port=port,
+            open_browser=open_browser,
+            say=terminal.say,
+        )
+        return 0
+    finally:
+        stop_activity(feed)

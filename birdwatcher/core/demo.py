@@ -8,13 +8,17 @@ Joshua Evans, 2026-11-12 (written with Claude Opus 5.5)
 """
 
 import io
+import logging
 import shutil
 import urllib.request
 import zipfile
 from importlib.resources import files
 from pathlib import Path
 
+from birdwatcher.core.activity import DOWNLOAD, activity
 from birdwatcher.core.course import REPO_MARKER
+
+_log = logging.getLogger(__name__)
 
 DEMO_REPO = "lcc-cit/CS212-CourseMaterials"
 # Pinned to one commit (2026-11-11), not a branch: as the instructor fixes
@@ -109,6 +113,9 @@ class DemoCourse:
             DemoError: The download failed, the file is not a zip archive, or
                 it holds a path that would land outside the folder.
         """
+        _log.info(
+            "downloading the demo course from %s", DEMO_URL, extra=activity(DOWNLOAD)
+        )
         try:
             data = self._fetch(DEMO_URL, report_progress)
         except OSError as error:
@@ -129,6 +136,12 @@ class DemoCourse:
             raise
         shutil.rmtree(self.folder, ignore_errors=True)
         incoming.rename(self.folder)
+        _log.info(
+            "downloaded the demo course (%.1f MB) to %s",
+            len(data) / 1e6,
+            self.folder,
+            extra=activity(DOWNLOAD),
+        )
         return self.folder
 
 

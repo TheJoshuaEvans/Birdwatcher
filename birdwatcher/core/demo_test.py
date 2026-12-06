@@ -11,6 +11,8 @@ import zipfile
 
 import pytest
 
+from birdwatcher.core.activity import DOWNLOAD
+from birdwatcher.core.activity_test import collecting
 from birdwatcher.core.course import github_repo
 from birdwatcher.core.demo import DEMO_REPO, DEMO_URL, DemoCourse, DemoError
 from birdwatcher.core.dictionary import course_words
@@ -52,6 +54,15 @@ def test_downloading_unpacks_the_course_and_names_its_repository(tmp_path):
     assert demo.ready()
     assert fetch.urls == [DEMO_URL]
     assert github_repo(folder) == DEMO_REPO
+
+
+def test_downloading_is_activity(tmp_path):
+    with collecting() as feed:
+        DemoCourse(tmp_path, FakeFetch(archive({"docs/A.md": "x"}))).download()
+    started, done = feed.events()
+    assert (started.kind, done.kind) == (DOWNLOAD, DOWNLOAD)
+    assert DEMO_URL in started.message
+    assert "MB" in done.message
 
 
 def test_forgetting_the_demo_deletes_its_copy(tmp_path):

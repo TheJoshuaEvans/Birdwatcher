@@ -7,7 +7,7 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 from django.apps import apps
 from django.urls import include, path
 
-from birdwatcher.ui.web import ai_views, findings, views, workspace
+from birdwatcher.ui.web import activity_views, ai_views, findings, views, workspace
 from birdwatcher.ui.web.site import BROWSER_RELOAD_APP
 
 urlpatterns = [
@@ -48,6 +48,8 @@ urlpatterns = [
     path("setup/ai/chat/", ai_views.chat, name="ai-chat"),
     path("setup/ai/chat/clear/", ai_views.clear_chat, name="ai-chat-clear"),
     path("health/", views.health, name="health"),
+    path("activity/", activity_views.activity, name="activity"),
+    path("activity/new/", activity_views.activity_new, name="activity-new"),
 ]
 
 if apps.is_installed(BROWSER_RELOAD_APP):  # developer mode: see site.django_settings

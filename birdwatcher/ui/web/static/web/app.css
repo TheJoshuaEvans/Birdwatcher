@@ -24,6 +24,8 @@
   --fixed-soft: #e4f1e5;
   --ignored: #6a6a66;
   --ignored-soft: #ececea;
+  --files: #176b70; /* activity: files and the network */
+  --ai: #7a3f9b; /* activity: the AI */
   --del: #fbe9e7;
   --ins: #e4f1e5;
   --highlight: #fff6cc;
@@ -58,6 +60,8 @@
     --fixed-soft: #1d3320;
     --ignored: #a3a59e;
     --ignored-soft: #2a2c2a;
+    --files: #7fd3d6;
+    --ai: #d2a8f0;
     --del: #3a1f1c;
     --ins: #1d3320;
     --highlight: #3a3519;
@@ -88,6 +92,8 @@
   --fixed-soft: #1d3320;
   --ignored: #a3a59e;
   --ignored-soft: #2a2c2a;
+  --files: #7fd3d6;
+  --ai: #d2a8f0;
   --del: #3a1f1c;
   --ins: #1d3320;
   --highlight: #3a3519;
@@ -1082,3 +1088,63 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
 /* Placeholder pages */
 
 .placeholder { padding: 32px; }
+
+/* Activity: this launch's events, as the terminal shows them */
+
+.activity { max-width: 1180px; margin: 0 auto; padding: 32px 32px 64px; display: grid; gap: 18px; }
+.activity-head { display: grid; gap: 10px; }
+.activity-head h1 { font-size: 1.7rem; margin: 0; letter-spacing: -0.01em; }
+.activity-head p { margin: 0; }
+.activity .chip.none { opacity: 0.55; }
+.activity .sym { font-family: var(--mono); }
+
+.activity-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 0.84rem;
+}
+.activity-rows .empty { padding: 14px 16px; color: var(--muted); font-family: var(--font); }
+.activity-rows:has(.event) .empty { display: none; }
+
+.event {
+  display: grid;
+  grid-template-columns: 8ch 11ch minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 16px;
+  border-top: 1px solid var(--border);
+}
+.event:first-child { border-top: 0; }
+.event time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.event .kind { color: var(--kind); font-weight: 600; white-space: nowrap; }
+.event-message, .event summary { overflow-wrap: anywhere; }
+.event summary { cursor: pointer; }
+.event summary::marker { color: var(--muted); }
+.event pre {
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  border-radius: 6px;
+}
+
+/* One colour per kind, the terminal's: blue checking, green fixed, grey set
+   aside, teal files and the network, purple the AI, amber and red problems */
+.k-server, .k-check { --kind: var(--info); }
+.k-fix { --kind: var(--fixed); }
+.k-undo, .k-ignore, .k-open, .k-settings { --kind: var(--ignored); }
+.k-word, .k-download, .k-key { --kind: var(--files); }
+.k-ai, .k-restart { --kind: var(--ai); }
+.k-warning { --kind: var(--warning); }
+.k-error { --kind: var(--error); }
+.activity .chip .sym { color: var(--kind); }
+.event.k-warning { background: var(--warning-soft); }
+.event.k-error { background: var(--error-soft); }

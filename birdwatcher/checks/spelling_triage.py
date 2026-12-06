@@ -30,6 +30,7 @@ from birdwatcher.checks.spelling import (
     word_of,
     words_in,
 )
+from birdwatcher.core.activity import AI, activity
 from birdwatcher.core.ai import AiError
 from birdwatcher.core.course_store import read_entries, write_entries
 from birdwatcher.core.findings import Fix, Severity
@@ -393,7 +394,7 @@ def triage(questions, ask, on_request=None, should_stop=None):
     for number, batch in enumerate(batches):
         where = f"request {number + 1} of {len(batches)}"
         if should_stop():
-            _log.info("stopped before %s", where)
+            _log.info("stopped before %s", where, extra=activity(AI))
             stopped = True
             unanswered += [q.word.lower() for later in batches[number:] for q in later]
             break
@@ -421,6 +422,7 @@ def triage(questions, ask, on_request=None, should_stop=None):
         len(verdicts),
         len(unanswered),
         f": {', '.join(unanswered)}" if unanswered else "",
+        extra=activity(AI),
     )
     return TriageResult(
         verdicts, unanswered, tokens[0], tokens[1], error, failures, stopped
