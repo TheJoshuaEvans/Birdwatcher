@@ -309,6 +309,60 @@ def test_a_hard_refresh_asks_web_sites_afresh(tmp_path):
 # Fixing
 
 
+SLOW_FIX = Finding(
+    "slow", Severity.WARNING, "docs/B.md", 2, "Slow fix.", Fix(2, "beta line", "beta")
+)
+
+
+def test_a_fixed_finding_is_never_shown_open_while_its_check_runs_again(tmp_path):
+    checks = Checks(links=[], slow=[SLOW_FIX])
+    session = checked(make_session(tmp_path, checks))
+    checks.gate.clear()  # the check that found it waits
+    checks.slow = []
+    session.fix(SLOW_FIX.id)
+    wait_until(lambda: session.status().progress is not None)
+    assert rows_of(session) == [("Slow fix.", FIXED)]  # not also still open
+    checks.gate.set()
+    assert session.wait(WAIT)
+    assert rows_of(session) == [("Slow fix.", FIXED)]
+
+
+def test_findings_fixed_together_are_never_shown_open_either(tmp_path):
+    other = Finding(
+        "slow",
+        Severity.WARNING,
+        "docs/A.md",
+        3,
+        "Slow two.",
+        Fix(3, "the broken line", "x"),
+    )
+    checks = Checks(links=[], slow=[SLOW_FIX, other])
+    session = checked(make_session(tmp_path, checks))
+    checks.gate.clear()
+    checks.slow = []
+    session.fix_all([SLOW_FIX.id, other.id])
+    wait_until(lambda: session.status().progress is not None)
+    assert sorted(rows_of(session)) == [("Slow fix.", FIXED), ("Slow two.", FIXED)]
+    checks.gate.set()
+    assert session.wait(WAIT)
+
+
+def test_an_undone_fix_shows_open_while_its_check_runs_again(tmp_path):
+    checks = Checks(links=[], slow=[SLOW_FIX])
+    session = checked(make_session(tmp_path, checks))
+    checks.slow = []
+    session.fix(SLOW_FIX.id)
+    assert session.wait(WAIT)
+    checks.gate.clear()
+    checks.slow = [SLOW_FIX]
+    session.undo(SLOW_FIX.id)
+    wait_until(lambda: session.status().progress is not None)
+    assert rows_of(session) == [("Slow fix.", OPEN)]  # not gone until checked
+    checks.gate.set()
+    assert session.wait(WAIT)
+    assert rows_of(session) == [("Slow fix.", OPEN)]
+
+
 def test_fixing_changes_the_file_records_the_fix_and_checks_again(tmp_path):
     checks = Checks()
     session = checked(make_session(tmp_path, checks))

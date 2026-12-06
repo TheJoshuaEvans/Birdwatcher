@@ -229,6 +229,9 @@ class CourseSession:
         # What was done with the findings
         self._fixed = load_fixed(fix_log_path, self.course_dir)
         self._ignores = load_ignores(ignore_path, self.course_dir)
+        # Findings fixed or undone since their check last reported: shown as
+        # they are now until it reports again. finding id: (FIXED or OPEN, finding)
+        self._settling = {}
         self._path_ignores = (
             []
             if path_ignore_path is None
@@ -381,6 +384,11 @@ class CourseSession:
         """Put a check's newest result in place of its previous one."""
         self._changed()
         self._stale.discard(result.check.id)
+        self._settling = {
+            finding_id: entry
+            for finding_id, entry in self._settling.items()
+            if entry[1].check != result.check.id
+        }
         if self._run is None:
             self._run = RunResult(self.course_dir, self._now(), (result,))
             return
@@ -491,6 +499,13 @@ class CourseSession:
         """
         with self._lock:
             found = [] if self._run is None else self._run.findings
+            found = [f for f in found if self._settling.get(f.id, ("",))[0] != FIXED]
+            present = {f.id for f in found}
+            found += [
+                finding
+                for state, finding in self._settling.values()
+                if state == OPEN and finding.id not in present
+            ]
             rows = [
                 Row(finding, ignore=self._ignore_for(finding))
                 for finding in map(self._with_ai_fix, found)
@@ -598,6 +613,7 @@ class CourseSession:
                 return Notice(f"Not fixed: {error}", ERROR)
             _log.info("fixed %s", _describe_fix(finding), extra=activity(FIX))
             self._fixed.append(FixedFinding(finding, self._now()))
+            self._settling[finding.id] = (FIXED, finding)
             self._save_fixed()
         self.start_check()
         return Notice(f"Fixed {finding.path}, line {finding.fix.line}.")
@@ -660,6 +676,7 @@ class CourseSession:
                     "fix all: fixed %s", _describe_fix(finding), extra=activity(FIX)
                 )
                 self._fixed.append(FixedFinding(finding, self._now()))
+                self._settling[finding.id] = (FIXED, finding)
             self._save_fixed()
             report = FixAllReport(
                 len(findings) - len(failures), len(findings), tuple(failures)
@@ -689,6 +706,7 @@ class CourseSession:
                 return Notice(f"Not undone: {error}", ERROR)
             _log.info("undid %s", _describe_fix(finding), extra=activity(UNDO))
             self._fixed.remove(entry)
+            self._settling[finding.id] = (OPEN, finding)
             self._save_fixed()
         self.start_check()
         return Notice(f"Undid the fix in {finding.path}, line {finding.fix.line}.")
