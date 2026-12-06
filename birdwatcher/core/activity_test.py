@@ -7,7 +7,7 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 import logging
 import sys
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -22,6 +22,7 @@ from birdwatcher.core.activity import (
 )
 
 _log = logging.getLogger("birdwatcher.core.activity_test")
+ROUNDING = timedelta(milliseconds=1)
 
 
 @contextmanager
@@ -57,7 +58,9 @@ def test_a_marked_log_line_is_an_event(feed):
     [event] = feed.events()
     assert (event.number, event.kind, event.message) == (1, FIX, "fixed Page.md line 3")
     assert event.details is None
-    assert before <= event.time <= datetime.now()
+    # The log record's time and datetime.now() round fractions of a
+    # microsecond differently: allow for it.
+    assert before - ROUNDING <= event.time <= datetime.now() + ROUNDING
 
 
 def test_an_event_carries_its_details(feed):
