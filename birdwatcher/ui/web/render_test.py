@@ -4,6 +4,7 @@ Contract tests for birdwatcher.ui.web.render.
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
+import re
 import sys
 
 import pytest
@@ -78,6 +79,44 @@ def test_a_fix_elsewhere_or_without_its_text_shows_no_lines():
 
 def page(*texts):
     return [Block(n, n, text) for n, text in enumerate(texts, start=1)]
+
+
+def image_sources(html):
+    return re.findall(r'<img[^>]*\bsrc="([^"]*)"', str(html))
+
+
+@pytest.mark.parametrize(
+    ("written", "served"),
+    [
+        ("Images/a.png", "/course-file/docs/Notes/Images/a.png"),
+        ("../Images/a.png", "/course-file/docs/Images/a.png"),
+        ("./b.webp", "/course-file/docs/Notes/b.webp"),
+        ("Images/my%20pic.png", "/course-file/docs/Notes/Images/my%20pic.png"),
+    ],
+)
+def test_a_pages_own_images_come_from_the_course(written, served):
+    [html] = render_page(page(f"![a picture]({written})"), "docs/Notes/Page.md")
+    assert image_sources(html) == [served]
+
+
+def test_html_images_come_from_the_course_too():
+    [html] = render_page(page('<img src="Images/a.png" alt="x">'), "docs/Notes/Page.md")
+    assert image_sources(html) == ["/course-file/docs/Notes/Images/a.png"]
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["https://example.org/a.png", "/Images/a.png", "../../../outside.png"],
+    ids=["other site", "site root", "outside the course"],
+)
+def test_other_images_are_left_as_they_are(written):
+    [html] = render_page(page(f"![a]({written})"), "docs/Page.md")
+    assert image_sources(html) == [written]
+
+
+def test_without_a_page_images_are_left_as_they_are():
+    [html] = render_page(page("![a](Images/a.png)"))
+    assert image_sources(html) == ["Images/a.png"]
 
 
 def test_headings_get_the_ids_the_published_site_gives_them():

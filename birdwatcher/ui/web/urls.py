@@ -17,6 +17,7 @@ urlpatterns = [
     path("review/card/", workspace.review_card, name="review-card"),
     path("pages/", workspace.pages, name="pages"),
     path("pages/reader/", workspace.reader, name="reader"),
+    path("course-file/<path:path>", workspace.course_file, name="course-file"),
     path("act/fix-check/", workspace.act_fix_check, name="act-fix-check"),
     path("findings/", findings.findings, name="findings"),
     path("list/", findings.findings_list, name="list"),

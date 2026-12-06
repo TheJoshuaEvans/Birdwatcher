@@ -13,7 +13,7 @@ import pytest
 from birdwatcher.core.findings import Finding, Fix, Severity
 from birdwatcher.session.course_test import BROKEN, LINKS_TITLE, SCKIT, SECOND
 from birdwatcher.ui.web.findings_test import NOTE, course_page, key, triggers
-from birdwatcher.ui.web.views_test import html, settled, text
+from birdwatcher.ui.web.views_test import html, settled, text, web
 
 STRAY = [
     Finding(
@@ -224,6 +224,55 @@ def test_every_view_has_the_rail(tmp_path, address):
         'href="/setup/"',
     ):
         assert target in body
+
+
+# The course's own images
+
+PNG = b"\x89PNG\r\n\x1a\n"  # enough of a PNG for a browser to know it
+
+
+def with_image(tmp_path):
+    client, state, _, _ = course_page(tmp_path, [BROKEN])
+    images = state.session.course_dir / "docs" / "Images"
+    images.mkdir()
+    (images / "a.png").write_bytes(PNG)
+    return client, state
+
+
+def test_a_pages_images_are_served_from_the_course(tmp_path):
+    client, state = with_image(tmp_path)
+    (state.session.course_dir / "docs" / "A.md").write_text(
+        "# A\n\n![a](Images/a.png)\n", encoding="utf-8"
+    )
+    page = html(client.get("/pages/", {"page": "docs/A.md"}))
+    assert 'src="/course-file/docs/Images/a.png"' in page
+    image = client.get("/course-file/docs/Images/a.png")
+    assert image.status_code == 200
+    assert b"".join(image.streaming_content) == PNG
+    assert image["Content-Type"] == "image/png"
+
+
+def test_a_course_file_can_run_nothing(tmp_path):
+    client, _ = with_image(tmp_path)
+    image = client.get("/course-file/docs/Images/a.png")
+    assert "sandbox" in image["Content-Security-Policy"]
+    assert image["X-Content-Type-Options"] == "nosniff"
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["docs/A.md", "docs/Images/missing.png", "docs/../../outside.png"],
+    ids=["not an image", "missing", "outside the course"],
+)
+def test_only_the_courses_own_images_are_served(tmp_path, path):
+    client, _ = with_image(tmp_path)
+    (tmp_path / "outside.png").write_bytes(PNG)
+    assert client.get(f"/course-file/{path}").status_code == 404
+
+
+def test_no_course_files_without_a_course(tmp_path):
+    client, _, _ = web(tmp_path)
+    assert client.get("/course-file/docs/Images/a.png").status_code == 404
 
 
 if __name__ == "__main__":

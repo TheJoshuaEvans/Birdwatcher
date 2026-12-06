@@ -6,7 +6,9 @@ marked.
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
+import posixpath
 import re
+import urllib.parse
 from collections import Counter
 
 import markdown
@@ -28,9 +30,10 @@ FOOTNOTE_DEFINITION = re.compile(r"^\[\^([^\]\s]+)\]:[ \t]?(.*)$")
 REF_START, REF_END = "", ""
 REF_TOKEN = re.compile(f"{REF_START}(.+?){REF_END}")
 TAG = re.compile(r"<[^>]+>")
+COURSE_FILES = "/course-file/"  # where the course's own images are served (urls.py)
 
 
-def render_markdown(text):
+def render_markdown(text, page=None):
     """
     Render Markdown as HTML that is safe to show in the app: scripts, event
     handlers, javascript: links and the like are removed (nh3), whatever the
@@ -38,18 +41,47 @@ def render_markdown(text):
 
     Args:
         text (str): Markdown (raw HTML in it is allowed, then cleaned).
+        page (str | None): The page it comes from, whose own images are then
+            shown from the course's files (see render_page).
 
     Returns:
         SafeString: The HTML.
     """
     html = markdown.markdown(text, extensions=MARKDOWN_EXTENSIONS)
-    return mark_safe(nh3.clean(html))  # safe: nh3 has just cleaned it
+    if page is None:
+        return mark_safe(nh3.clean(html))  # safe: nh3 has just cleaned it
+    folder = posixpath.dirname(page)
+
+    def course_images(element, attribute, value):
+        if element == "img" and attribute == "src":
+            return _course_image(folder, value)
+        return value
+
+    # Safe: nh3 has just cleaned it; the addresses it kept are only rewritten.
+    return mark_safe(nh3.clean(html, attribute_filter=course_images))
 
 
-def render_page(blocks):
+def _course_image(folder, address):
+    """An image address as Pages shows it: a relative one from the course."""
+    parts = urllib.parse.urlsplit(address)
+    if not parts.path or parts.scheme or parts.netloc or address.startswith("/"):
+        return address  # another site's, the site root's, or not a file
+    path = posixpath.normpath(posixpath.join(folder, urllib.parse.unquote(parts.path)))
+    if path == ".." or path.startswith("../"):
+        return address  # it would leave the course
+    return COURSE_FILES + urllib.parse.quote(path)
+
+
+def render_page(blocks, page=None):
     """
     Render a page's blocks as the course's published site shows them: each
     block as render_markdown does, and also
+
+    - images the page names by a relative address ("Images/a.png",
+      "../b.webp") shown from the course's own files: their address becomes
+      COURSE_FILES followed by the image's path in the course (resolved from
+      the page's folder); other sites' images, addresses from the site's
+      root, and paths that would leave the course stay as they are;
 
     - headings with the ids kramdown gives them (checks.anchors.heading_id;
       repeats numbered "-1", "-2"...; an explicit "{#id}" wins), so links to
@@ -66,6 +98,8 @@ def render_page(blocks):
 
     Args:
         blocks (Sequence[Block]): The page's blocks (session.pages).
+        page (str | None): The page's path in the course ("docs/A.md"), for
+            its images; None leaves image addresses as they are.
 
     Returns:
         list[SafeString]: Each block's HTML, in order.
@@ -89,9 +123,11 @@ def render_page(blocks):
                 mark_safe(f'<pre class="mermaid">{escape(mermaid[1])}</pre>')
             )
         elif index in definition_blocks:
-            rendered.append(_footnotes(definition_blocks[index], definitions, numbers))
+            rendered.append(
+                _footnotes(definition_blocks[index], definitions, numbers, page)
+            )
         else:
-            rendered.append(_block_html(block.text, headings.get(index), numbers))
+            rendered.append(_block_html(block.text, headings.get(index), numbers, page))
     return rendered
 
 
@@ -134,12 +170,12 @@ def _footnote_definitions(blocks):
     return definitions, blocks_defining
 
 
-def _block_html(text, heading, numbers):
+def _block_html(text, heading, numbers, page):
     if heading is not None:
         level, source, _ = heading
         text = "#" * level + " " + source + text[len(text.split("\n", 1)[0]) :]
     marked = FOOTNOTE_REFERENCE.sub(lambda m: f"{REF_START}{m[1]}{REF_END}", text)
-    html = str(render_markdown(marked))
+    html = str(render_markdown(marked, page))
 
     def reference(match):
         name = match[1]
@@ -158,11 +194,11 @@ def _block_html(text, heading, numbers):
     return mark_safe(html)
 
 
-def _footnotes(names, definitions, numbers):
+def _footnotes(names, definitions, numbers, page):
     ordered = sorted(names, key=lambda name: numbers.get(name, len(numbers) + 1))
     items = []
     for name in ordered:
-        note = str(render_markdown(definitions[name]))
+        note = str(render_markdown(definitions[name], page))
         back = f' <a href="#fnref-{escape(name)}" class="footnote-back">↩</a>'
         note = (
             note[: note.rfind("</p>")] + back + "</p>"

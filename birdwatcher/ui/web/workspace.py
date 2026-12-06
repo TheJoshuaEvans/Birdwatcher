@@ -16,6 +16,7 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 
 from pathlib import Path
 
+from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
@@ -43,6 +44,21 @@ UP_NEXT = 4  # findings shown after the review's card
 TONES = ("error", "warning", "info", FIXED, IGNORED)
 CARD_CONTEXT = 2  # lines shown above and below a review card's line
 OPEN_DEPTH = 2  # folder levels of the pages tree open at first
+# The course files Pages serves (render.render_page), by extension.
+IMAGE_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+    ".avif": "image/avif",
+    ".bmp": "image/bmp",
+    ".ico": "image/x-icon",
+}
+# Nothing in a served file may run, even opened by itself (an SVG can hold
+# scripts); its own styles may apply.
+COURSE_FILE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
 
 def _no_course():
@@ -382,7 +398,7 @@ def _reader_context(state, params):
         return context
     placed = set()
     rows = []
-    for block, html in zip(blocks, render_page(blocks), strict=True):
+    for block, html in zip(blocks, render_page(blocks, page), strict=True):
         here = [item for item in items if block.holds(item["finding"].line)]
         placed.update(item["key"] for item in here)
         rows.append(
@@ -396,6 +412,31 @@ def _reader_context(state, params):
     context["rows"] = rows
     context["loose"] = [item for item in items if item["key"] not in placed]
     return context
+
+
+def course_file(request, path):
+    """
+    An image from the open course's files, for the pages Pages shows (see
+    render.render_page). Only images inside the course folder are served
+    (anything else is not found), never cached, and with a policy that lets
+    nothing in them run (an SVG can hold scripts).
+
+    Args:
+        path (str): The image's path in the course ("docs/Images/a.png").
+    """
+    state = app_state()
+    if state is None or state.session is None:
+        raise Http404
+    root = state.session.course_dir.resolve()
+    file = (root / path).resolve()
+    kind = IMAGE_TYPES.get(file.suffix.lower())
+    if kind is None or not file.is_relative_to(root) or not file.is_file():
+        raise Http404
+    response = FileResponse(file.open("rb"), content_type=kind)
+    response["Content-Security-Policy"] = COURSE_FILE_POLICY
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "no-cache"  # a changed image shows at once
+    return response
 
 
 def pages(request):
