@@ -355,6 +355,23 @@ def test_more_filters_lists_every_check_with_its_count(tmp_path):
     assert "More filters" in text_of(page)
 
 
+def check_chip_count(page, check_id):
+    found = re.search(
+        rf'value="{check_id}"[^>]*>[^<]*<span class="chip-count">(\d+)', page
+    )
+    return int(found.group(1))
+
+
+def test_a_check_chip_counts_only_the_severities_shown(tmp_path):
+    moved = Finding("links", Severity.INFO, "docs/A.md", 3, "Moved permanently.")
+    client, state, _ = web(tmp_path, checks=Checks([BROKEN, moved]))
+    state.choose(Choice(make_course(tmp_path / "course")))
+    settled(state)
+    assert check_chip_count(html(client.get("/files/")), "links") == 1  # no info
+    with_info = {"filters": "1", "sev": ["error", "warning", "info"]}
+    assert check_chip_count(html(client.get("/files/", with_info)), "links") == 2
+
+
 def more_filters_open(client):
     page = html(client.get("/files/"))
     row = re.search(r'<div class="more-filters" id="more-filters"[^>]*>', page).group()

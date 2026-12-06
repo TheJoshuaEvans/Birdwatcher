@@ -716,11 +716,12 @@ def _shown_as(course_dir, path):
 
 
 def _check_chips(session, open_rows, filters):
-    """The More filters row: a chip per check (open findings, whether
-    shown), and how many of them are hidden."""
+    """The More filters row: a chip per check (its open findings at the
+    severities shown, whether shown), and how many of them are hidden."""
     counts = {}
     for row in open_rows:
-        counts[row.finding.check] = counts.get(row.finding.check, 0) + 1
+        if row.finding.severity in filters.severities:
+            counts[row.finding.check] = counts.get(row.finding.check, 0) + 1
     chips = [
         {
             "id": check_id,
