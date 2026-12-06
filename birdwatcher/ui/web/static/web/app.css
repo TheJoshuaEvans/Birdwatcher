@@ -498,7 +498,7 @@ select.narrow { width: auto; min-width: 220px; }
 
 .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
-button.small { padding: 3px 10px; font-size: 0.82rem; }
+button.small, .button.small { padding: 3px 10px; font-size: 0.82rem; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 

@@ -6,7 +6,7 @@
     <h1>{{ page_name }}</h1>
     <span class="muted mono small">{{ folder }}</span>
     <span class="muted">{{ notes|length }} note{{ notes|length|pluralize }}</span>
-    {% if kind and kind != "missing" %}<button type="button" class="small" data-act="open-file" hx-post="{% url 'act-open-file' %}" hx-vals='{"path": "{{ page|escapejs }}"}' hx-swap="none" title="{{ page }} (e)">{% if kind == "folder" %}Show the folder{% else %}Open in editor{% endif %}</button>{% endif %}
+    {% if kind and kind != "missing" %}<button type="button" class="small" data-act="open-file" hx-post="{% url 'act-open-file' %}" hx-vals='{"path": "{{ page|escapejs }}"}' hx-swap="none" title="{{ page }} (e)">{% if kind == "folder" %}Show the folder ↗{% else %}Open in editor ↗{% endif %}</button>{% endif %}
     {% if site_url %}<a class="button small" data-act="view-site" href="{{ site_url }}" target="_blank" rel="noopener noreferrer" title="{{ site_url }} (w)">View on site ↗</a>{% endif %}
     {% if unasked %}<button type="button" class="small" data-open-dialog="ask-dialog">Ask AI about {{ unasked }} spelling error{{ unasked|pluralize }}</button>{% endif %}
     {% if kind and kind != "missing" and not ignored %}<button type="button" class="small quiet" data-act="ignore-path" data-open-dialog="ignore-path-dialog" title="Stop checking it: someone else's code kept in the course, say">Ignore {% if kind == "folder" %}folder{% else %}file{% endif %}…</button>{% endif %}
