@@ -819,7 +819,11 @@ body.resizing-tree { cursor: col-resize; user-select: none; }
 .reader-head .chips { flex: 0 1 auto; }
 /* The page and its notes share the width, 2 : 1, however wide the window. */
 .block-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 28px; }
-.block, .block-gap { padding: 2px 16px; border-left: 3px solid transparent; border-radius: 4px; }
+.block { padding: 2px 16px; border-left: 3px solid transparent; border-radius: 4px; }
+/* Notes about the whole file: above the page, across its full width; one note
+   takes the whole width, several share it. */
+.whole-file { display: grid; gap: 6px; padding: 2px 16px 12px; }
+.whole-file .notes { grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); }
 .block { font-family: var(--serif); font-size: 1.05rem; line-height: 1.65; overflow-wrap: anywhere; }
 .block h1, .block h2, .block h3, .block h4 { font-family: var(--font); line-height: 1.25; }
 .block pre { font-size: 0.82rem; background: var(--surface-2); padding: 12px; border-radius: 8px; overflow: auto; }
