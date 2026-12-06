@@ -487,6 +487,9 @@ class Watches:
             None means core.web.look_up_links with the cache beside the
             settings.
         fingerprint (Callable[[Path], object]): See CourseWatch.
+
+    Attributes:
+        checks (tuple[Check, ...]): The checks run on every course.
     """
 
     def __init__(
@@ -501,7 +504,7 @@ class Watches:
         self._config_path = Path(config_path)
         self._course_dir = None if course_dir is None else Path(course_dir)
         self._cwd = None if cwd is None else Path(cwd)
-        self._checks = tuple(ALL_CHECKS if checks is None else checks)
+        self.checks = tuple(ALL_CHECKS if checks is None else checks)
         cache = self._config_path.with_name(LINK_CACHE_FILE)
         self._link_look_up = link_look_up or (
             lambda fresh: partial(
@@ -555,7 +558,7 @@ class Watches:
             if name not in self._watches:
                 self._watches[name] = CourseWatch(
                     folder,
-                    self._checks,
+                    self.checks,
                     link_look_up=self._link_look_up,
                     ignore_path=self._config_path.with_name(IGNORE_FILE),
                     verdict_path=self._config_path.with_name(VERDICT_FILE),
