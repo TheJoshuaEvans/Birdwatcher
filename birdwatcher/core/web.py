@@ -8,6 +8,7 @@ Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 import http.client
 import itertools
 import json
+import logging
 import os
 import queue
 import ssl
@@ -23,6 +24,8 @@ from pathlib import Path
 import truststore
 
 from birdwatcher.core.check import ignore_progress
+
+_log = logging.getLogger(__name__)
 
 LINK_CACHE_FILE = "links.json"  # next to the settings
 MAX_AGE = timedelta(days=1)  # how long an answer is reused
@@ -250,6 +253,12 @@ def _write_cache(path, cache, oldest):
         if asked_at >= oldest
     }
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
+    # One temporary file per process: the web app and the MCP server can
+    # both be checking.
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     temporary.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    os.replace(temporary, path)
+    try:
+        os.replace(temporary, path)
+    except OSError as error:  # Windows refuses while another process reads it
+        _log.warning("the link answers were not saved: %s", error)
+        temporary.unlink(missing_ok=True)

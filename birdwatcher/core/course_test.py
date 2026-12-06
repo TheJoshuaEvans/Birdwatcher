@@ -4,6 +4,7 @@ Contract tests for birdwatcher.core.course.
 Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 """
 
+import os
 import sys
 
 import pytest
@@ -12,6 +13,7 @@ from birdwatcher.core.check import Check
 from birdwatcher.core.course import (
     REPO_MARKER,
     check_course,
+    course_fingerprint,
     course_problem,
     github_repo,
     published_page_url,
@@ -197,6 +199,54 @@ def test_check_course_passes_on_the_link_look_up(tmp_path):
 
     check_course(course, [recording_check(seen)], look_up_links=look_up)
     assert seen[0].look_up_links is look_up
+
+
+# The course's fingerprint
+
+
+def changed(path):
+    """Change a file's contents, size and time (some file systems keep times
+    to the second or coarser)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.read_bytes() if path.exists() else b""
+    path.write_bytes(old + b"more\n")
+    stat = path.stat()
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 2_000_000_000))
+
+
+@pytest.mark.parametrize(
+    "where",
+    ["docs/Page.md", "docs/new.md", "cspell.json", ".lycheeignore", ".git/config"],
+)
+def test_the_fingerprint_changes_when_a_file_the_checks_read_does(tmp_path, where):
+    course = make_course(tmp_path)
+    add_remote(course, "https://github.com/lcc-cit/CS212-CourseMaterials.git")
+    (course / "cspell.json").write_text("{}", encoding="utf-8")
+    (course / ".lycheeignore").write_text("", encoding="utf-8")
+    before = course_fingerprint(course)
+    assert course_fingerprint(course) == before  # looking changes nothing
+    changed(course / where)
+    assert course_fingerprint(course) != before
+
+
+def test_a_removed_file_changes_the_fingerprint(tmp_path):
+    course = make_course(tmp_path)
+    (course / "docs" / "Other.md").write_text("# Other\n", encoding="utf-8")
+    before = course_fingerprint(course)
+    (course / "docs" / "Other.md").unlink()
+    assert course_fingerprint(course) != before
+
+
+@pytest.mark.parametrize(
+    "where",
+    [".git/objects/ab/cdef", "node_modules/x/index.js", "docs/__pycache__/a.pyc"],
+)
+def test_files_no_check_reads_leave_the_fingerprint_alone(tmp_path, where):
+    course = make_course(tmp_path)
+    add_remote(course, "https://github.com/lcc-cit/CS212-CourseMaterials.git")
+    before = course_fingerprint(course)
+    changed(course / where)
+    assert course_fingerprint(course) == before
 
 
 def test_check_course_can_be_stopped(tmp_path):

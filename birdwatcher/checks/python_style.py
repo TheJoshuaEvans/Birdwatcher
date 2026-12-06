@@ -68,6 +68,9 @@ def check_python_style(repo_root):
     try:
         result = subprocess.run(
             command,
+            # Never Birdwatcher's own input: under the MCP server that is the
+            # client's message stream.
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",

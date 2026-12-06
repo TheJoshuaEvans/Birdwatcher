@@ -4,6 +4,8 @@ The course being watched: a local clone of the course repository.
 Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 """
 
+import contextlib
+import os
 import re
 import urllib.parse
 from pathlib import Path
@@ -16,6 +18,9 @@ FOLDER_INDEX_NAMES = frozenset({"index.md", "index.html", "readme.md"})
 REPO_MARKER = ".birdwatcher-repo"  # names the GitHub repository of a copy without git
 ORIGIN_SECTION = '[remote "origin"]'
 GITDIR_PREFIX = "gitdir:"
+# Folders no check reads (besides those starting with "."), left out of
+# course_fingerprint.
+UNCHECKED_FOLDERS = frozenset({"node_modules", "__pycache__"})
 GITHUB_REMOTE = re.compile(
     r"^(?:https://(?:[^@/]+@)?|ssh://git@|git@)github\.com[/:]"
     r"(?P<owner>[^/]+)/(?P<name>[^/]+?)(?:\.git)?/?$"
@@ -169,6 +174,47 @@ def site_page_url(site_url, relative, fragment=None):
         address = relative.as_posix()
     url = site_url + urllib.parse.quote(address)
     return url if fragment is None else f"{url}#{fragment}"
+
+
+def course_fingerprint(course_dir):
+    """
+    What the course's files are like now, cheaply: two fingerprints are equal
+    when no file the checks can read was added, removed or changed between
+    them. Covers every file in the course folder (root files such as
+    cspell.json and .lycheeignore included) but those in folders starting
+    with "." (.git, .venv), node_modules and __pycache__, plus the git
+    configuration that names the course's published site.
+
+    Args:
+        course_dir (Path): The course folder.
+
+    Returns:
+        frozenset: The fingerprint (comparable with ==).
+    """
+    course_dir = Path(course_dir)
+    seen = set()
+    for folder, subfolders, files in os.walk(course_dir):
+        subfolders[:] = [name for name in subfolders if not _skipped(name)]
+        for name in files:
+            with contextlib.suppress(FileNotFoundError):  # deleted while walking
+                seen.add(_file_state(Path(folder) / name, course_dir))
+    git_config = _git_dir(course_dir) / "config"
+    if git_config.is_file():
+        seen.add(_file_state(git_config, course_dir))
+    return frozenset(seen)
+
+
+def _skipped(folder_name):
+    return folder_name.startswith(".") or folder_name in UNCHECKED_FOLDERS
+
+
+def _file_state(path, course_dir):
+    stat = path.stat()
+    try:
+        name = path.relative_to(course_dir).as_posix()
+    except ValueError:  # a submodule's git folder lies outside the course
+        name = path.as_posix()
+    return (name, stat.st_mtime_ns, stat.st_size)
 
 
 def check_course(

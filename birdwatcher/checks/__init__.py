@@ -131,5 +131,6 @@ ALL_CHECKS = (
             context.look_up_links,
             context.report_progress,
         ),
+        network=True,
     ),
 )

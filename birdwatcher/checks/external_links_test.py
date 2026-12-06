@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from birdwatcher.checks import ALL_CHECKS
 from birdwatcher.checks.external_links import (
     CHECK,
     OfflineError,
@@ -46,6 +47,10 @@ def make_page(root, text, name="Notes.md"):
 def check(root, answers=None, site_url=SITE):
     look_up = FakeLookUp(answers)
     return check_external_links(root, site_url, look_up), look_up
+
+
+def test_this_is_the_only_check_that_uses_the_network():
+    assert [check.id for check in ALL_CHECKS if check.network] == [CHECK]
 
 
 @pytest.mark.parametrize(

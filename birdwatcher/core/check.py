@@ -52,9 +52,12 @@ class Check:
         title: Human-readable name.
         description: One or two sentences on what it looks for and why it matters.
         run: Inspects a CheckContext and returns a list of findings.
+        network: Whether it asks other computers (web sites), so its results
+            depend on more than the course's files.
     """
 
     id: str
     title: str
     description: str
     run: Callable[[CheckContext], list]
+    network: bool = False
