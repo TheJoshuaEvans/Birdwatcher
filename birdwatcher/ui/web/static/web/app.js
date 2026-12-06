@@ -403,21 +403,45 @@ window.addEventListener("popstate", () => {
 
 // The reader and the tree fetch themselves again when the findings change:
 // for the file shown now, which may not be the one the page was loaded with.
+// They take the filters from the address bar, which a filter change updates
+// in place after their own hx-get was written.
+const FILTER_PARAMS = ["filters", "sev", "fixed", "ignored", "hide", "check", "known"];
+
+function withShownFilters(path) {
+  const shown = new URLSearchParams(location.search);
+  if (!shown.get("filters")) return path; // the filters the page was loaded with
+  const address = new URL(path, location.href);
+  FILTER_PARAMS.forEach((name) => address.searchParams.delete(name));
+  FILTER_PARAMS.forEach((name) => shown.getAll(name).forEach((value) => address.searchParams.append(name, value)));
+  return address.pathname + address.search;
+}
+
 document.addEventListener("htmx:configRequest", (event) => {
   const id = event.detail.elt.id;
-  if ((id === "reader" || id === "course-tree") && !event.detail.path.includes("page=")) {
+  if (id !== "reader" && id !== "course-tree" && id !== "other-courses") return;
+  event.detail.path = withShownFilters(event.detail.path);
+  if (id !== "other-courses" && !event.detail.path.includes("page=")) {
     const page = shownPage();
     if (page) event.detail.parameters.page = page;
   }
 });
 
-// Changing a filter chip on Files shows the file again with the new filters.
+// Changing a filter chip on Files shows everything again with the new filters,
+// in place: the address takes them, then the reader and the trees refresh.
 document.addEventListener("change", (event) => {
-  const form = event.target.closest("form[data-autosubmit]");
+  // .form: the More filters row's boxes belong to the filters by form=.
+  const form = event.target.form?.matches("[data-autosubmit]") ? event.target.form : null;
   if (!form) return;
-  // The filters sit in the top bar: keep the file the reader shows now.
-  if (form.elements.page && shownPage()) form.elements.page.value = shownPage();
-  form.submit();
+  const address = new URL(location.href);
+  FILTER_PARAMS.forEach((name) => address.searchParams.delete(name));
+  for (const [name, value] of new FormData(form)) {
+    if (FILTER_PARAMS.includes(name)) address.searchParams.append(name, value);
+  }
+  if (shownPage()) address.searchParams.set("page", shownPage());
+  history.replaceState(null, "", address);
+  htmx.trigger(document.body, "findings-changed");
+  const others = document.getElementById("other-courses");
+  if (others) htmx.ajax("GET", "/files/courses/", { source: others, target: others, swap: "outerHTML" });
 });
 
 document.addEventListener("mouseover", (event) => {
@@ -604,4 +628,22 @@ document.addEventListener("click", (event) => {
 document.addEventListener("click", (event) => {
   const dismiss = event.target.closest("[data-dismiss]");
   if (dismiss) dismiss.closest(".status").hidden = true;
+});
+
+// Files: More filters opens a row of chips, one per check, under the top bar;
+// it stays open or closed as left. The server reads the cookie and renders it
+// that way, so a filter change's page load never shows it closed for a frame.
+function showMoreFilters(open) {
+  const row = document.getElementById("more-filters");
+  const pill = document.querySelector("[data-more-filters]");
+  if (!row || !pill) return;
+  row.hidden = !open;
+  pill.setAttribute("aria-expanded", String(open));
+  pill.classList.toggle("open", open);
+  document.cookie = `more_filters=${open ? 1 : 0}; path=/; max-age=31536000; samesite=lax`;
+}
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-more-filters]")) return;
+  showMoreFilters(document.getElementById("more-filters")?.hidden);
 });

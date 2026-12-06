@@ -172,6 +172,27 @@ def test_unreadable_shown_severities_fall_back(tmp_path, stored, expected):
     assert load_config(path).shown_severities == expected
 
 
+def test_hidden_checks_load_back_and_default_to_none(tmp_path):
+    path = tmp_path / "config.json"
+    assert Config(course_dir=Path("a")).hidden_checks == frozenset()
+    hidden = frozenset({"spelling", "dead-link"})
+    save_config(path, Config(course_dir=Path("a"), hidden_checks=hidden))
+    assert load_config(path).hidden_checks == hidden
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [('"spelling"', frozenset()), ('["spelling", 7, {}]', frozenset({"spelling"}))],
+    ids=["not-a-list", "not-names"],
+)
+def test_unreadable_hidden_checks_fall_back(tmp_path, stored, expected):
+    path = tmp_path / "config.json"
+    path.write_text(
+        f'{{"course_dir": "a", "hidden_checks": {stored}}}', encoding="utf-8"
+    )
+    assert load_config(path).hidden_checks == expected
+
+
 def test_ai_settings_default_to_openrouters_free_router():
     config = Config(course_dir=Path("a"))
     assert (config.ai_provider, config.ai_model, config.ai_url) == (

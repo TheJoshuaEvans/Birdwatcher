@@ -24,11 +24,14 @@ class Filters:
         severities (frozenset[Severity]): The severities shown.
         show_fixed (bool): Whether fixed findings are shown.
         show_ignored (bool): Whether ignored findings are shown.
+        hidden_checks (frozenset[str]): The checks (by id) whose findings are
+            left out.
     """
 
     severities: frozenset = DEFAULT_SHOWN_SEVERITIES
     show_fixed: bool = True
     show_ignored: bool = False
+    hidden_checks: frozenset = frozenset()
 
 
 @dataclass(frozen=True)

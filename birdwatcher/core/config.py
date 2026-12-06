@@ -24,6 +24,7 @@ DEFAULT_EDITOR = "vscode"
 THEME_KEY = "theme"
 THEME_AUTO = "auto"  # follow the system's light or dark mode
 SHOWN_SEVERITIES_KEY = "shown_severities"
+HIDDEN_CHECKS_KEY = "hidden_checks"
 # Which severities the findings list shows until the user chooses
 DEFAULT_SHOWN_SEVERITIES = frozenset({Severity.ERROR, Severity.WARNING})
 
@@ -45,6 +46,9 @@ class Config:
             as THEME_AUTO).
         shown_severities (frozenset[Severity]): The severities the findings
             list shows (it may be empty).
+        hidden_checks (frozenset[str]): The checks (by id) whose findings
+            the views leave out; a check not named here is shown, so a new
+            check shows from the start.
         ai_provider (str): The id of the chat completion provider (one of
             core.ai.PROVIDERS).
         ai_model (str): The model to use, as the provider spells it ("" when
@@ -58,6 +62,7 @@ class Config:
     recent: tuple[Path, ...] = ()
     theme: str = THEME_AUTO
     shown_severities: frozenset[Severity] = DEFAULT_SHOWN_SEVERITIES
+    hidden_checks: frozenset[str] = frozenset()
     ai_provider: str = DEFAULT_PROVIDER
     ai_model: str = PROVIDERS[DEFAULT_PROVIDER].default_model
     ai_url: str = ""
@@ -127,7 +132,7 @@ def load_config(path):
             A missing or unreadable editor is DEFAULT_EDITOR and a missing or
             unreadable theme is THEME_AUTO; shown severities that are not a
             list are DEFAULT_SHOWN_SEVERITIES, and unknown names in the list
-            are left out; unreadable recent entries are left out, and a file
+            are left out; hidden checks that are not a list are none; unreadable recent entries are left out, and a file
             from before the recent list existed (no "recent" key) gets one
             holding just the course folder. An unknown AI provider is
             DEFAULT_PROVIDER with its default model; a missing model is the
@@ -156,6 +161,7 @@ def load_config(path):
         recent=recent,
         theme=theme if isinstance(theme, str) else THEME_AUTO,
         shown_severities=_severities(data.get(SHOWN_SEVERITIES_KEY)),
+        hidden_checks=_names(data.get(HIDDEN_CHECKS_KEY)),
         **_ai_settings(data),
     )
 
@@ -186,6 +192,13 @@ def _severities(stored):
     )
 
 
+def _names(stored):
+    """A set of names from a saved list (anything else is no names)."""
+    if not isinstance(stored, list):
+        return frozenset()
+    return frozenset(name for name in stored if isinstance(name, str))
+
+
 def save_config(path, config):
     """
     Save settings, creating the file's folder if needed and replacing any
@@ -205,6 +218,7 @@ def save_config(path, config):
         SHOWN_SEVERITIES_KEY: sorted(
             severity.value for severity in config.shown_severities
         ),
+        HIDDEN_CHECKS_KEY: sorted(config.hidden_checks),
         AI_PROVIDER_KEY: config.ai_provider,
         AI_MODEL_KEY: config.ai_model,
         AI_URL_KEY: config.ai_url,

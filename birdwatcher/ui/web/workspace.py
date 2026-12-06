@@ -59,6 +59,8 @@ OPEN_DEPTH = 2  # folder levels of the files tree open at first
 # The files tree's width as last dragged (app.js sets the cookie), in pixels.
 TREE_WIDTH_COOKIE = "tree_width"
 TREE_WIDTHS = range(180, 1201)
+# Whether the More filters row was left open ("1"; app.js sets the cookie).
+MORE_FILTERS_COOKIE = "more_filters"
 # How the reader shows a path: a Markdown page rendered, a text file as source,
 # only the notes of a file it cannot show (a notebook, a picture), a folder's
 # own notes, or a path that is not in the course.
@@ -453,8 +455,10 @@ def _others_context(state, filters, refresh=True):
             counts, tones = {}, {}
             for item in other.snapshot.findings:
                 finding = item.finding
-                if finding.severity not in filters.severities or (
-                    item.ignore is not None and not filters.show_ignored
+                if (
+                    finding.severity not in filters.severities
+                    or finding.check in filters.hidden_checks
+                    or (item.ignore is not None and not filters.show_ignored)
                 ):
                     continue
                 tone = IGNORED if item.ignore is not None else finding.severity.value
@@ -530,7 +534,9 @@ def _notes(session, filters):
     notes = [
         row
         for row in rows
-        if wanted[row.state] and row.finding.severity in filters.severities
+        if wanted[row.state]
+        and row.finding.severity in filters.severities
+        and row.finding.check not in filters.hidden_checks
     ]
     counts, tones = {}, {}
     for row in notes:
@@ -629,6 +635,7 @@ def _reader_context(state, params, with_tree=False):
             }
             for severity in Severity
         ],
+        **_check_chips(session, open_rows, filters),
         "fixed_count": sum(1 for row in rows if row.state == FIXED),
         "ignored_count": sum(1 for row in rows if row.state == IGNORED)
         + len(path_ignores),
@@ -708,6 +715,27 @@ def _shown_as(course_dir, path):
     return (NOTES_ONLY if target.is_file() else MISSING), None, None
 
 
+def _check_chips(session, open_rows, filters):
+    """The More filters row: a chip per check (open findings, whether
+    shown), and how many of them are hidden."""
+    counts = {}
+    for row in open_rows:
+        counts[row.finding.check] = counts.get(row.finding.check, 0) + 1
+    chips = [
+        {
+            "id": check_id,
+            "title": title,
+            "count": counts.get(check_id, 0),
+            "shown": check_id not in filters.hidden_checks,
+        }
+        for check_id, title in session.check_titles().items()
+    ]
+    return {
+        "check_chips": chips,
+        "hidden_count": sum(1 for chip in chips if not chip["shown"]),
+    }
+
+
 def _ask_context(state, page):
     """What asking the AI about a page's spelling errors would take: the
     errors without a verdict, and the estimate and model (or why the AI
@@ -763,6 +791,7 @@ def files(request):
             "rail": "files",
             "notices": take_notices(),
             "tree_width": _tree_width(request),
+            "more_filters_open": _more_filters_open(request),
         }
     )
     return render(request, "web/files.html", context)
@@ -775,6 +804,11 @@ def _tree_width(request):
     return width if width in TREE_WIDTHS else None
 
 
+def _more_filters_open(request):
+    """Whether the More filters row opens open, as it was left."""
+    return request.COOKIES.get(MORE_FILTERS_COOKIE) == "1"
+
+
 def reader(request):
     """A file or folder and its notes: fetched when a file is chosen in the
     tree, and again when the findings change."""
@@ -784,4 +818,5 @@ def reader(request):
     context = _reader_context(state, request.GET)
     # The filters sit in the top bar: their counts come along, out of band.
     context["chips_oob"] = True
+    context["more_filters_open"] = _more_filters_open(request)
     return render(request, "web/_reader.html", context)

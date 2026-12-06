@@ -396,6 +396,16 @@ def test_the_shown_severities_are_remembered_once_a_course_is_saved(tmp_path):
     settled(state)
 
 
+def test_the_hidden_checks_are_remembered_once_a_course_is_saved(tmp_path):
+    course = make_course(tmp_path / "course")
+    state, _ = make_state(tmp_path)
+    state.save_hidden_checks({"spelling"})  # nothing saved yet: no error
+    state.choose(Choice(course))
+    state.save_hidden_checks({"spelling"})
+    assert load_config(state.config_path).hidden_checks == {"spelling"}
+    settled(state)
+
+
 # The AI model
 
 

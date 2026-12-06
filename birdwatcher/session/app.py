@@ -617,6 +617,21 @@ class AppState:
             self.config = replace(self.config, shown_severities=severities)
             save_config(self.config_path, self.config)
 
+    def save_hidden_checks(self, check_ids):
+        """
+        Remember which checks' findings the views leave out (when a course
+        is saved).
+
+        Args:
+            check_ids (Iterable[str]): The hidden checks, by id.
+        """
+        with self._lock:
+            hidden = frozenset(check_ids)
+            if self.config is None or hidden == self.config.hidden_checks:
+                return
+            self.config = replace(self.config, hidden_checks=hidden)
+            save_config(self.config_path, self.config)
+
     # The AI model
 
     def ai_connection(self):

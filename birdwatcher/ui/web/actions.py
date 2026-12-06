@@ -53,7 +53,10 @@ SEVERITY_NAMES = {
 def filters_from(params, state):
     """
     The filters from an address's or a form's values (see the module docs);
-    severities chosen in a filter form are saved with the settings.
+    what a filter form chooses is saved with the settings. The checks hidden
+    come from a form's known= (every check it lists) less its check= (those
+    ticked), or from an address's hide= (one per hidden check); with
+    neither, the ones last hidden stay hidden.
 
     Args:
         params (QueryDict): The values.
@@ -63,17 +66,25 @@ def filters_from(params, state):
         Filters: The filters.
     """
     saved = state.config.shown_severities if state.config else DEFAULT_SHOWN_SEVERITIES
+    hidden = state.config.hidden_checks if state.config else frozenset()
     if not params.get(FILTERS_MARK):
-        return Filters(severities=saved)
+        return Filters(severities=saved, hidden_checks=hidden)
     names = {severity.value for severity in Severity}
     severities = frozenset(
         Severity(value) for value in params.getlist("sev") if value in names
     )
     state.save_severities(severities)
+    if params.getlist("known"):
+        hidden = frozenset(params.getlist("known")) - set(params.getlist("check"))
+        state.save_hidden_checks(hidden)
+    elif params.getlist("hide"):
+        hidden = frozenset(params.getlist("hide"))
+        state.save_hidden_checks(hidden)
     return Filters(
         severities=severities,
         show_fixed=params.get("fixed") == "1",
         show_ignored=params.get("ignored") == "1",
+        hidden_checks=hidden,
     )
 
 
@@ -98,6 +109,7 @@ def filter_query(filters, **values):
         query.append(("fixed", "1"))
     if filters.show_ignored:
         query.append(("ignored", "1"))
+    query += [("hide", check_id) for check_id in sorted(filters.hidden_checks)]
     query += [(name, value) for name, value in values.items() if value]
     return urlencode(query)
 

@@ -6,4 +6,5 @@
   {% endfor %}
   <label class="chip fixed"><input type="checkbox" name="fixed" value="1"{% if filters.show_fixed %} checked{% endif %}> Fixed <span class="chip-count">{{ fixed_count }}</span></label>
   <label class="chip ignored"><input type="checkbox" name="ignored" value="1"{% if filters.show_ignored %} checked{% endif %}> Ignored <span class="chip-count">{{ ignored_count }}</span></label>
+  <button type="button" class="chip more{% if more_filters_open %} open{% endif %}{% if hidden_count %} hiding{% endif %}" data-more-filters aria-expanded="{% if more_filters_open %}true{% else %}false{% endif %}" aria-controls="more-filters" title="Show or hide each check's findings">More filters{% if hidden_count %} · {{ hidden_count }} check{{ hidden_count|pluralize }} hidden{% endif %}</button>
 </form>

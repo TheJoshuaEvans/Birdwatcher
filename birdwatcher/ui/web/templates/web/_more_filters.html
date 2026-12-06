@@ -1,0 +1,4 @@
+<div class="more-filters" id="more-filters"{% if oob %} hx-swap-oob="innerHTML"{% elif not more_filters_open %} hidden{% endif %} role="group" aria-label="Show the findings of each check">
+  {% for chip in check_chips %}<label class="chip"><input type="checkbox" form="filter-chips" name="check" value="{{ chip.id }}"{% if chip.shown %} checked{% endif %}> {{ chip.title }} <span class="chip-count">{{ chip.count }}</span></label><input type="hidden" form="filter-chips" name="known" value="{{ chip.id }}">
+  {% endfor %}
+</div>

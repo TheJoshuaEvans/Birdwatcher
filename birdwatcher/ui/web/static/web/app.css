@@ -519,6 +519,12 @@ button.small { padding: 3px 10px; font-size: 0.82rem; }
 .chip:has(input:checked) { color: var(--text); background: var(--surface-2); border-color: var(--muted); }
 .chip:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 .chip-count { font-variant-numeric: tabular-nums; font-weight: 600; }
+/* More filters: a pill that opens a row of chips, one per check. */
+.chip.more { background: none; }
+.chip.more.open { color: var(--text); border-color: var(--muted); background: var(--surface-2); }
+.chip.more.hiding { color: var(--accent); border-color: var(--accent); }
+.more-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.more-filters[hidden] { display: none; }
 
 /* What runs (a check, an AI question): a card at the top of the toasts that
    stays while it runs; when a run stopped early or failed, until dismissed. */

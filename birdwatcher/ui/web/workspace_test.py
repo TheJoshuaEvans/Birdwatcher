@@ -19,6 +19,8 @@ from birdwatcher.session.course_test import (
     LINKS_TITLE,
     SCKIT,
     SECOND,
+    SLOW,
+    SLOW_TITLE,
     Checks,
     make_course,
 )
@@ -333,6 +335,64 @@ def test_the_reader_brings_the_filters_counts_up_to_date(tmp_path):
     part = html(client.get("/files/reader/", {"page": "docs/A.md"}))
     assert re.search(r'<form [^>]*id="filter-chips"[^>]*hx-swap-oob="true"', part)
     assert "Errors 1" in text_of(part)
+
+
+def two_checks(tmp_path):
+    """A course checked by "links" (BROKEN) and "slow" (SLOW, in docs/B.md)."""
+    checks = Checks([BROKEN], slow=[SLOW])
+    client, state, _ = web(tmp_path, checks=checks)
+    state.choose(Choice(make_course(tmp_path / "course")))
+    settled(state)
+    return client, state
+
+
+def test_more_filters_lists_every_check_with_its_count(tmp_path):
+    client, _ = two_checks(tmp_path)
+    page = html(client.get("/files/"))
+    row = page[page.index('id="more-filters"') :]
+    row = row[: row.index("</div>")]
+    assert f"{LINKS_TITLE} 1" in text_of(row) and f"{SLOW_TITLE} 1" in text_of(row)
+    assert "More filters" in text_of(page)
+
+
+def more_filters_open(client):
+    page = html(client.get("/files/"))
+    row = re.search(r'<div class="more-filters" id="more-filters"[^>]*>', page).group()
+    pill = re.search(r"<button[^>]*data-more-filters[^>]*>", page).group()
+    return " hidden" not in row, 'aria-expanded="true"' in pill
+
+
+def test_more_filters_opens_as_it_was_left(tmp_path):
+    client, _ = two_checks(tmp_path)
+    assert more_filters_open(client) == (False, False)
+    client.cookies["more_filters"] = "1"
+    assert more_filters_open(client) == (True, True)  # no closed first frame
+    client.cookies["more_filters"] = "0"
+    assert more_filters_open(client) == (False, False)
+
+
+def test_a_hidden_check_leaves_every_view_and_is_remembered(tmp_path):
+    client, state = two_checks(tmp_path)
+    hide_slow = {
+        "filters": "1",
+        "sev": ["error", "warning"],
+        "known": ["links", "slow"],
+        "check": "links",
+    }
+    shown = html(client.get("/files/", {"page": "docs/B.md", **hide_slow}))
+    assert "Slow problem." not in text_of(shown)
+    assert "1 check hidden" in text_of(shown)
+    assert "hide=slow" in shown  # the tree's links keep it hidden
+    assert load_config(state.config_path).hidden_checks == {"slow"}
+    later = text(client.get("/files/", {"page": "docs/B.md"}))  # a later visit
+    assert "Slow problem." not in later
+    back = {
+        "filters": "1",
+        "sev": ["error", "warning"],
+        "known": ["links", "slow"],
+        "check": ["links", "slow"],
+    }
+    assert "Slow problem." in text(client.get("/files/", {"page": "docs/B.md", **back}))
 
 
 # Where Files opens
