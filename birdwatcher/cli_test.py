@@ -18,6 +18,7 @@ from birdwatcher.core.config import Config, save_config
 from birdwatcher.core.log import LOG_FILE
 from birdwatcher.ui.tui.app import BirdwatcherApp
 from birdwatcher.ui.tui.tree import FindingsTree
+from birdwatcher.ui.web.server import DEFAULT_PORT
 
 # A complete page apart from one broken section link, so that link is its only finding.
 BROKEN_PAGE = (
@@ -32,27 +33,46 @@ def make_course(folder):
     return folder
 
 
-def run(tmp_path, *args, course=None):
+def run(tmp_path, *args, course=None, webs=None):
     """Run main with a config naming `course` (none when course is None), a
-    captured console and a recorded app launch."""
+    captured console, and recorded launches of the console app and (into
+    `webs`, as (config_path, port, open_browser)) the web app."""
     config_path = tmp_path / "settings" / "config.json"
     if course is not None:
         save_config(config_path, Config(course_dir=course))
     buffer = io.StringIO()
     apps = []
+    webs = [] if webs is None else webs
     status = main(
         list(args),
         config_path=config_path,
         console=Console(file=buffer, width=160, color_system=None),
         run_app=apps.append,
+        serve_web=lambda *launch: webs.append(launch),
     )
     return status, buffer.getvalue(), apps
 
 
-def test_no_command_opens_the_app_on_the_saved_course(tmp_path):
-    course = make_course(tmp_path / "course")
-    status, _, apps = run(tmp_path, course=course)
+def test_no_command_starts_the_web_app_and_opens_the_browser(tmp_path):
+    webs = []
+    status, _, apps = run(tmp_path, webs=webs)
     assert status == EXIT_OK
+    assert webs == [(tmp_path / "settings" / "config.json", DEFAULT_PORT, True)]
+    assert apps == []
+
+
+def test_the_web_apps_port_and_browser_can_be_chosen(tmp_path):
+    webs = []
+    run(tmp_path, "--port", "9000", "--no-browser", webs=webs)
+    assert webs == [(tmp_path / "settings" / "config.json", 9000, False)]
+
+
+def test_tui_opens_the_console_app_on_the_saved_course(tmp_path):
+    course = make_course(tmp_path / "course")
+    webs = []
+    status, _, apps = run(tmp_path, "tui", course=course, webs=webs)
+    assert status == EXIT_OK
+    assert webs == []
     [app] = apps
     assert isinstance(app, BirdwatcherApp)
 
@@ -129,7 +149,9 @@ def test_selected_checks_only(tmp_path):
 # The activity log
 
 
-@pytest.mark.parametrize("command", [[], ["check"]], ids=["app", "check"])
+@pytest.mark.parametrize(
+    "command", [[], ["tui"], ["check"]], ids=["web", "tui", "check"]
+)
 def test_running_writes_the_log_beside_the_settings(tmp_path, command):
     course = make_course(tmp_path / "course")
     run(tmp_path, *command, course=course)

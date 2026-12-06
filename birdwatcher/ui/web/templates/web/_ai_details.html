@@ -1,0 +1,21 @@
+<div id="ai-details" data-provider="{{ provider.id }}">
+  <p class="hint">{{ provider.name }}: {{ provider.description }}.</p>
+  {% if custom %}
+  <h2><label for="ai-url">Address</label></h2>
+  <input type="url" name="ai_url" id="ai-url" value="{{ url }}" placeholder="http://localhost:1234/v1" autocomplete="off">
+  {% else %}
+  <input type="hidden" name="ai_url" value="">
+  {% endif %}
+
+  <h2>API key</h2>
+  {% include "web/_ai_key.html" %}
+
+  <h2><label for="ai-model">Model</label></h2>
+  <div class="path-row">
+    <input type="text" name="ai_model" id="ai-model" value="{{ model }}" autocomplete="off" spellcheck="false"
+           hx-get="{% url 'ai-provider' %}" hx-trigger="change" hx-include="#ai-provider, #ai-model" hx-target="#ai-details" hx-swap="outerHTML">
+    <button type="button" data-open-dialog="models-dialog"
+            hx-get="{% url 'ai-models' %}" hx-include="#ai-provider, [name=ai_url]" hx-target="#models-list" hx-swap="innerHTML">Pick…</button>
+  </div>
+  {% if warning %}<p class="hint note-box">Note: {{ warning }}</p>{% endif %}
+</div>

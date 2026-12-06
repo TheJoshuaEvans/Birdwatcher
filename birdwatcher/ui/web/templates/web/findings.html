@@ -1,0 +1,28 @@
+{% extends "web/base.html" %}
+{% block title %}Findings · Birdwatcher{% endblock %}
+{% block body_class %}findings-page{% endblock %}
+{% block topbar %}
+  {% if is_demo %}<span class="demo-tag" title="Birdwatcher's downloaded copy of the CS 212 course">DEMO</span>{% endif %}
+  <span class="course-name" title="{{ course_dir }}">{{ course_dir }}</span>
+{% endblock %}
+{% block topbar_actions %}
+  <div class="topbar-actions">
+    <button type="button" data-act="rerun" hx-post="{% url 'act-rerun' %}" hx-swap="none" title="Check the course again (r)">Check again <span class="key">r</span></button>
+    <button type="button" data-act="rerun-fresh" hx-post="{% url 'act-rerun' %}" hx-vals='{"fresh": "1"}' hx-swap="none" title="Check again, asking every web site afresh instead of using today's answers">Ask sites afresh</button>
+    <a class="topbar-link" href="{% url 'setup' %}">Setup <span class="key">s</span></a>
+  </div>
+{% endblock %}
+{% block content %}
+<main class="findings">
+  <section class="list-pane" aria-label="Findings">
+    {% include "web/_status.html" %}
+    <div id="list" hx-get="{% url 'list' %}" hx-trigger="findings-changed from:body" hx-include="#filters" hx-swap="innerHTML">
+      {% include "web/_list.html" %}
+    </div>
+  </section>
+  <section class="detail-pane" id="detail" aria-label="Detail" aria-live="polite"
+           hx-get="{% url 'detail' %}" hx-trigger="findings-changed from:body" hx-include="#filters" hx-swap="innerHTML">
+    {% include "web/_detail.html" %}
+  </section>
+</main>
+{% endblock %}

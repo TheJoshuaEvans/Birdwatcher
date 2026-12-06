@@ -1,0 +1,124 @@
+{% extends "web/base.html" %}
+{% block title %}Setup · Birdwatcher{% endblock %}
+{% block topbar_actions %}{% if can_go_back %}<a class="topbar-link" href="{% url 'findings' %}">Back to findings</a>{% endif %}{% endblock %}
+{% block content %}
+<main class="setup">
+  <form method="post" action="{% url 'setup' %}" class="setup-card" id="setup-form">
+    {% csrf_token %}
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" class="tab" aria-selected="true" data-tab="course">Course</button>
+      <button type="button" role="tab" class="tab" aria-selected="false" data-tab="ai">AI model</button>
+    </nav>
+
+    <section class="tab-panel" data-panel="course">
+      <h1>Choose a course</h1>
+      <p class="lead">Birdwatcher checks a local copy of a course's materials: a folder with a <code>docs</code> site, or a course published from its top folder.</p>
+
+      {% if recent %}
+      <h2>Recent courses</h2>
+      <ul class="recent">
+        {% for course in recent %}
+        <li>
+          <button type="submit" name="action" value="recent:{{ course.index }}" class="recent-course">
+            {% if course.demo %}
+            <span class="recent-name"><span class="demo-tag">DEMO</span> {{ course.name }}</span>
+            <span class="recent-path">Birdwatcher's copy</span>
+            {% else %}
+            <span class="recent-name">{{ course.name }}</span>
+            <span class="recent-path">{{ course.path }}</span>
+            {% endif %}
+          </button>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      <h2><label for="course-dir">Course folder</label></h2>
+      {% include "web/_course_path.html" %}
+      {% if problem %}<p class="field-problem" role="alert">{{ problem }}</p>{% endif %}
+
+      <h2>Open files with</h2>
+      <fieldset class="choices">
+        <legend class="visually-hidden">Editor</legend>
+        {% for editor in editors %}
+        <label class="choice{% if not editor.available %} unavailable{% endif %}">
+          <input type="radio" name="editor" value="{{ editor.id }}"{% if editor.checked %} checked{% endif %}{% if not editor.available %} disabled{% endif %}>
+          {{ editor.label }}
+        </label>
+        {% endfor %}
+      </fieldset>
+
+      <h2><label for="theme">Theme</label></h2>
+      <select name="theme" id="theme" class="narrow">
+        {% for value, label in themes %}
+        <option value="{{ value }}"{% if value == choice.theme %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+
+      <div class="actions">
+        <button type="submit" name="action" value="save" class="primary">Save</button>
+        <button type="submit" name="action" value="demo">Try the demo</button>
+        {% if demo_ready %}<button type="submit" name="action" value="refresh_demo">Refresh the demo</button>{% endif %}
+      </div>
+      {% include "web/_demo_status.html" %}
+      <p class="hint">The demo is a copy of the CS 212 course materials, downloaded once, for trying Birdwatcher out. It is not a git clone: your own clone is for real edits.</p>
+
+      <h2>Your data</h2>
+      <p class="log-status">Activity log: <code>{{ log_path }}</code> ({{ log_size }})</p>
+      <div class="actions">
+        <button type="submit" form="delete-log-form">Delete the log</button>
+        <button type="button" class="danger" data-open-dialog="reset-dialog">Reset settings…</button>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="ai" hidden>
+      <h1>AI model</h1>
+      <p class="lead">The model Birdwatcher asks about spelling errors the dictionary cannot settle. Nothing is sent until you ask, and only those words, with their lines.</p>
+      <h2><label for="ai-provider">Provider</label></h2>
+      <select name="ai_provider" id="ai-provider" class="narrow"
+              hx-get="{% url 'ai-provider' %}" hx-trigger="change" hx-include="#ai-provider" hx-target="#ai-details" hx-swap="outerHTML">
+        {% for id, name in providers %}
+        <option value="{{ id }}"{% if id == choice.ai_provider %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+      {% include "web/_ai_details.html" %}
+
+      <h2><label for="chat-message">Try it</label></h2>
+      {% include "web/_ai_chat.html" with lines=chat_lines %}
+      <div class="path-row chat-row">
+        <input type="text" id="chat-message" name="message" placeholder="Ask the model something" autocomplete="off" data-enter-clicks="chat-send">
+        <button type="button" id="chat-send" hx-post="{% url 'ai-chat' %}" hx-include="#ai-provider, #ai-model, [name=ai_url], #chat-message"
+                hx-target="#chat-log" hx-swap="outerHTML" hx-indicator="#chat-waiting"
+                hx-on::after-request="document.getElementById('chat-message').value = ''">Send</button>
+        <button type="button" hx-post="{% url 'ai-chat-clear' %}" hx-target="#chat-log" hx-swap="outerHTML">Clear</button>
+      </div>
+      <p id="chat-waiting" class="htmx-indicator muted"><span class="spinner" aria-hidden="true"></span> Waiting for the model…</p>
+      <p class="hint">The test chat uses the provider and model above as they are now, saved or not.</p>
+      <div class="actions">
+        <button type="submit" name="action" value="save" class="primary">Save</button>
+      </div>
+    </section>
+  </form>
+
+  <dialog id="models-dialog" class="dialog wide">
+    <h2>Pick a model</h2>
+    <input type="search" id="model-filter" placeholder="Filter by name, e.g. free or claude" aria-label="Filter the models" autocomplete="off">
+    <div id="models-list" class="models-list"><p class="muted"><span class="spinner" aria-hidden="true"></span> Asking the provider for its models…</p></div>
+    <div class="actions"><button type="button" data-close-dialog>Cancel</button></div>
+  </dialog>
+
+  <form method="post" action="{% url 'delete-log' %}" id="delete-log-form" hidden>{% csrf_token %}</form>
+
+  <dialog id="reset-dialog" class="dialog">
+    <form method="post" action="{% url 'reset' %}">
+      {% csrf_token %}
+      <h2>Reset settings?</h2>
+      <p>Birdwatcher forgets the course, its fixes, ignores and AI verdicts, the link answers it kept, the saved API keys, and the downloaded demo. Course folders are not touched. The activity log is kept.</p>
+      <div class="actions">
+        <button type="submit" class="danger">Reset everything</button>
+        <button type="button" data-close-dialog>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</main>
+{% endblock %}

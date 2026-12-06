@@ -1,0 +1,8 @@
+<div class="path-row" id="course-path">
+  <input type="text" name="course_dir" id="course-dir" value="{{ course_dir }}"
+         placeholder="C:\path\to\CS212-CourseMaterials" aria-label="Course folder"
+         autocomplete="off" spellcheck="false">
+  <button type="button" hx-post="{% url 'browse' %}" hx-include="#course-dir"
+          hx-target="#course-path" hx-swap="outerHTML">Browse…</button>
+  {% if browse_problem %}<p class="field-problem" role="alert">{{ browse_problem }}</p>{% endif %}
+</div>

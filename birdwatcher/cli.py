@@ -1,7 +1,9 @@
 """
-Command line: open the interactive app, or check once and print a summary.
+Command line: open the web app, or check once and print a summary.
 
-    birdwatcher                 open the app (see birdwatcher.ui.tui.app)
+    birdwatcher                 start the web app and open it in the browser
+    birdwatcher --no-browser    start it and only print where it is
+    birdwatcher tui             open the console app (see birdwatcher.ui.tui.app)
     birdwatcher check           check once and print a summary, for scripts
     birdwatcher check --verbose also print progress and every finding
 
@@ -26,21 +28,26 @@ from birdwatcher.core.log import LOG_FILE, start_logging, stop_logging
 from birdwatcher.core.web import LINK_CACHE_FILE, look_up_links
 from birdwatcher.ui.console import print_event, print_findings, print_summary
 from birdwatcher.ui.tui.app import BirdwatcherApp
+from birdwatcher.ui.web.launch import run_web
+from birdwatcher.ui.web.server import DEFAULT_PORT
 
 EXIT_OK = 0
 EXIT_FAILED = 2  # no usable course folder (argparse also uses 2 for bad usage)
 CHECK_COMMAND = "check"
+TUI_COMMAND = "tui"
 
 _log = logging.getLogger(__name__)
 
 
-def main(argv=None, *, config_path=None, console=None, run_app=None):
+def main(argv=None, *, config_path=None, console=None, run_app=None, serve_web=None):
     """
     Run Birdwatcher with command-line arguments.
 
-    Without a command, opens the interactive app, which starts on its setup
-    page when no course folder is saved yet. With `check`, checks the course
-    once and prints a summary.
+    Without a command, starts the web app (which starts on its setup page
+    when no course folder is saved yet), prints where it is and opens it in
+    the browser; --port PORT chooses the port to try first, --no-browser only
+    prints the address. `tui` opens the console app instead. `check` checks
+    the course once and prints a summary.
 
     Options for `check`: --course-dir DIR (the course to check instead of the
     saved one), --check ID (repeatable; default: all checks), --list-checks
@@ -54,16 +61,19 @@ def main(argv=None, *, config_path=None, console=None, run_app=None):
             config.default_config_path().
         console (rich.console.Console | None): Where `check` prints; None means a
             new console on standard output.
-        run_app (Callable[[BirdwatcherApp], object] | None): Runs the app until
-            it is closed; None means BirdwatcherApp.run.
+        run_app (Callable[[BirdwatcherApp], object] | None): Runs the console
+            app until it is closed; None means BirdwatcherApp.run.
+        serve_web (Callable[[Path, int, bool], object] | None): Runs the web app
+            until it is stopped, given the settings file, the port and whether
+            to open the browser; None means ui.web.launch.run_web.
 
-    Both write the activity log (core.log.LOG_FILE, next to the settings)
-    while they run, starting with the version, Python and system, and stop
-    writing it before returning.
+    Every command writes the activity log (core.log.LOG_FILE, next to the
+    settings) while it runs, starting with the version, Python and system,
+    and stops writing it before returning.
 
     Returns:
-        int: EXIT_OK after the app closes, or after `check` finishes whatever it
-            found; EXIT_FAILED if `check` has no usable course folder (none
+        int: EXIT_OK after the app stops, or after `check` finishes whatever
+            it found; EXIT_FAILED if `check` has no usable course folder (none
             saved and none given, or the folder cannot be used). Invalid
             arguments exit through argparse (status 2).
     """
@@ -80,9 +90,13 @@ def main(argv=None, *, config_path=None, console=None, run_app=None):
         )
         if args.command == CHECK_COMMAND:
             status = _check(args, config_path, console or Console())
-        else:
+        elif args.command == TUI_COMMAND:
             run_app = run_app or BirdwatcherApp.run
             run_app(BirdwatcherApp(config_path))
+            status = EXIT_OK
+        else:
+            serve_web = serve_web or run_web
+            serve_web(config_path, args.port, not args.no_browser)
             status = EXIT_OK
         _log.info("Birdwatcher finished (exit status %d)", status)
         return status
@@ -140,9 +154,26 @@ def _parser():
     parser = argparse.ArgumentParser(
         prog="birdwatcher",
         description="Watch course materials for consistency problems and blind spots. "
-        "Without a command, opens the interactive app.",
+        "Without a command, starts the web app and opens it in the browser.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=DEFAULT_PORT,
+        help=f"the port to serve the web app on (default {DEFAULT_PORT}; "
+        "a free one when it is taken)",
+    )
+    parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="print the web app's address without opening the browser",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
+    commands.add_parser(
+        TUI_COMMAND,
+        help="open the console app instead of the web app",
+        description="Open the console app.",
+    )
     check = commands.add_parser(
         CHECK_COMMAND,
         help="check once and print a summary",

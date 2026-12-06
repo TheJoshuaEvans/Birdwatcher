@@ -1,0 +1,9 @@
+{% if demo.busy %}
+<p class="demo-status" id="demo-status" hx-get="{% url 'demo-status' %}" hx-trigger="every 1s" hx-swap="outerHTML">
+  <span class="spinner" aria-hidden="true"></span> {{ demo.text }}
+</p>
+{% elif demo.problem %}
+<p class="demo-status problem" id="demo-status" role="alert">{{ demo.text }}</p>
+{% else %}
+<p class="demo-status" id="demo-status" hidden></p>
+{% endif %}

@@ -1,0 +1,10 @@
+<div id="chat-log" class="chat-log">
+  {% for line in lines %}
+  <div class="chat-line {{ line.role }}">
+    <span class="chat-who">{% if line.role == "you" %}You{% elif line.role == "ai" %}AI{% else %}Error{% endif %}</span>
+    <div><p>{{ line.text|linebreaksbr }}</p>{% if line.details %}<p class="muted">{{ line.details }}</p>{% endif %}</div>
+  </div>
+  {% empty %}
+  <p class="muted">Send a message to try the provider and model above, before saving them.</p>
+  {% endfor %}
+</div>

@@ -1,0 +1,21 @@
+<div id="status" class="status{% if active %} active{% elif status.stopped is not None or status.error %} done{% else %} idle{% endif %}"
+     hx-get="{% url 'status' %}?v={{ version }}" hx-swap="outerHTML"
+     hx-trigger="{% if active %}every {{ poll }}{% else %}status-changed from:body{% endif %}">
+  {% if status.asking %}
+    <span class="spinner" aria-hidden="true"></span>
+    <span class="status-text">Asking <strong>{{ status.asking.model }}</strong> · request {{ asking_request }} of {{ status.asking.total }} · {{ asking_time }}</span>
+    {% if status.asking.stopping %}<span class="status-note">Stopping after the current request…</span>
+    {% else %}<button type="button" class="small" data-act="stop" hx-post="{% url 'act-stop' %}" hx-swap="none">Stop <span class="key">x</span></button>{% endif %}
+  {% elif status.running %}
+    <span class="spinner" aria-hidden="true"></span>
+    <span class="status-text">Checking{% if status.progress %} · {{ status.progress.title }}{% if status.progress.total %} {{ status.progress.done }}/{{ status.progress.total }}{% endif %}{% if status.progress.detail %} · {{ status.progress.detail }}{% endif %}{% endif %}</span>
+    {% if percent is not None %}<span class="bar" role="progressbar" aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ percent }}%"></span></span>{% endif %}
+    {% if status.stopping %}<span class="status-note">Stopping…</span>
+    {% else %}<button type="button" class="small" data-act="stop" hx-post="{% url 'act-stop' %}" hx-swap="none">Stop <span class="key">x</span></button>{% endif %}
+  {% elif status.error %}
+    <span class="status-text problem">Could not check the course: {{ status.error }}</span>
+  {% elif status.stopped is not None %}
+    <span class="status-text">Stopped before every check finished.{% if status.stopped %} Not checked again: {{ status.stopped|join:", " }}.{% endif %} Check again to finish.</span>
+  {% endif %}
+</div>
+{% if oob %}<div id="notices" hx-swap-oob="beforeend">{% include "web/_notices.html" %}</div>{% endif %}

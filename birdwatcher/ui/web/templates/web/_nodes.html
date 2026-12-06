@@ -1,0 +1,18 @@
+{% for node in nodes %}{% if node.kind == "group" %}
+<details class="group" open>
+  <summary class="group-head{% if node.selected %} selected{% endif %}" data-select="g:{{ node.id }}" data-group="{{ node.id }}">
+    <span class="caret" aria-hidden="true"></span>
+    <span class="group-label">{{ node.label }}</span>
+    {% if node.fixable > 1 %}<span class="fixable-count">{{ node.fixable }} can be fixed</span>{% endif %}
+    <span class="count">{{ node.count }}</span>
+  </summary>
+  <div class="group-body">{% include "web/_nodes.html" with nodes=node.children %}</div>
+</details>
+{% else %}
+<button type="button" class="row{% if node.selected %} selected{% endif %}" data-select="{{ node.key }}">
+  <span class="badge {{ node.css }}">{{ node.label }}</span>
+  <span class="row-line">{{ node.line }}</span>
+  <span class="row-message">{{ node.message }}</span>
+  {% if node.fixable %}<span class="row-fix" title="A fix is ready">fix</span>{% endif %}
+</button>
+{% endif %}{% endfor %}

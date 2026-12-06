@@ -1,0 +1,22 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en"{% if theme %} data-theme="{{ theme }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Birdwatcher{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'web/app.css' %}">
+  <script src="{% static 'web/htmx.min.js' %}" defer></script>
+  <script src="{% static 'web/app.js' %}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <header class="topbar">
+    <a class="brand" href="{% url 'findings' %}">Birdwatcher</a>
+    {% block topbar %}<span class="course-name"></span>{% endblock %}
+    {% block topbar_actions %}<a class="topbar-link" href="{% url 'setup' %}">Setup</a>{% endblock %}
+  </header>
+  {% block content %}{% endblock %}
+  <div class="notices" id="notices" aria-live="polite">
+    {% include "web/_notices.html" %}
+  </div>
+</body>
+</html>

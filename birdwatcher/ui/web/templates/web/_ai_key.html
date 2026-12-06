@@ -1,0 +1,9 @@
+<div id="ai-key" class="key-block">
+  <p class="key-status">{{ key.text }}</p>
+  {% if key_problem %}<p class="field-problem" role="alert">{{ key_problem }}</p>{% endif %}
+  <div class="path-row">
+    <input type="password" id="ai-key-input" name="key" placeholder="Paste a key to save it in the system keyring" autocomplete="off" aria-label="API key">
+    <button type="button" hx-post="{% url 'ai-key' %}" hx-include="#ai-provider, #ai-key-input" hx-target="#ai-key" hx-swap="outerHTML">Save key</button>
+    {% if key.saved %}<button type="button" class="danger" hx-post="{% url 'ai-forget-key' %}" hx-include="#ai-provider" hx-target="#ai-key" hx-swap="outerHTML">Forget the saved key</button>{% endif %}
+  </div>
+</div>

@@ -1,0 +1,10 @@
+{% if problem %}
+<p class="field-problem" role="alert">{{ problem }}</p>
+{% else %}
+<p class="muted">{{ models|length }} model{{ models|length|pluralize }} from {{ provider.name }}.</p>
+<ul class="model-list">
+  {% for model in models %}
+  <li><button type="button" class="model-choice" data-model="{{ model.id }}"><span class="mono">{{ model.id }}</span>{% if model.about %}<span class="muted">{{ model.about }}</span>{% endif %}</button></li>
+  {% endfor %}
+</ul>
+{% endif %}
