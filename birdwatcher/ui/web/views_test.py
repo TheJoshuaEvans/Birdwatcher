@@ -111,6 +111,35 @@ def test_saving_with_no_new_course_saves_the_other_settings(tmp_path):
     settled(state)
 
 
+def test_the_editor_and_theme_are_saved_as_they_change(tmp_path):
+    course = make_course(tmp_path / "course")
+    client, state, _ = web(tmp_path)
+    client.post("/setup/", save_form(course))
+    settled(state)
+    page = html(client.get("/setup/"))
+    assert page.count('hx-post="/setup/preferences/"') == 2  # editor and theme
+    response = client.post("/setup/preferences/", {"editor": "typora", "theme": "dark"})
+    assert response.status_code == 204
+    saved = load_config(state.config_path)
+    assert (saved.editor, saved.theme, saved.course_dir) == ("typora", "dark", course)
+    settled(state)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{"editor": "nope", "theme": "dark"}, {"editor": "vscode", "theme": "pink"}],
+)
+def test_unknown_editors_and_themes_are_refused(tmp_path, values):
+    course = make_course(tmp_path / "course")
+    client, state, _ = web(tmp_path)
+    client.post("/setup/", save_form(course))
+    settled(state)
+    assert client.post("/setup/preferences/", values).status_code == 400
+    saved = load_config(state.config_path)
+    assert (saved.editor, saved.theme) == ("vscode", "auto")
+    settled(state)
+
+
 def test_save_sits_beside_the_new_course_folder(tmp_path):
     client, _, _ = web(tmp_path)
     page = html(client.get("/setup/"))

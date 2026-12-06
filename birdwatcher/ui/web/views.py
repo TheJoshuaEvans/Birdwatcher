@@ -5,6 +5,7 @@ demo, resetting) and the findings page.
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
+from http import HTTPStatus
 from pathlib import Path
 
 from django.http import HttpResponse, JsonResponse
@@ -84,6 +85,23 @@ def setup(request):
         typed = post.get("course_dir", "").strip()
         return _setup_page(request, state, choice=choice, problem=problem, typed=typed)
     return redirect("setup" if saving else "home")
+
+
+@require_POST
+def preferences(request):
+    """
+    Saves the editor and theme as they are chosen on the setup page (POST
+    editor, theme): no content (204), or 400 for an unknown editor or theme.
+    Before any course is saved, nothing is saved (they go with the first).
+    """
+    state = app_state()
+    editor = request.POST.get("editor", "")
+    theme = request.POST.get("theme", "")
+    themes = {value for value, _ in THEME_CHOICES}
+    if editor not in state.editors or theme not in themes:
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+    state.save_preferences(editor, theme)
+    return HttpResponse(status=HTTPStatus.NO_CONTENT)
 
 
 def _choice(post):

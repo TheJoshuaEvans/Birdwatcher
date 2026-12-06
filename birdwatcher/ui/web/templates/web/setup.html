@@ -38,7 +38,8 @@
       {% if problem %}<p class="field-problem" role="alert">{{ problem }}</p>{% endif %}
 
       <h2>Open files with</h2>
-      <fieldset class="choices">
+      <fieldset class="choices" hx-post="{% url 'preferences' %}" hx-trigger="change"
+                hx-include="#setup-form [name=editor], #theme" hx-swap="none">
         <legend class="visually-hidden">Editor</legend>
         {% for editor in editors %}
         <label class="choice{% if not editor.available %} unavailable{% endif %}">
@@ -49,7 +50,8 @@
       </fieldset>
 
       <h2><label for="theme">Theme</label></h2>
-      <select name="theme" id="theme" class="narrow">
+      <select name="theme" id="theme" class="narrow" hx-post="{% url 'preferences' %}" hx-trigger="change"
+              hx-include="#setup-form [name=editor], #theme" hx-swap="none">
         {% for value, label in themes %}
         <option value="{{ value }}"{% if value == choice.theme %} selected{% endif %}>{{ label }}</option>
         {% endfor %}

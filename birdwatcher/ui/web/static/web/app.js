@@ -498,3 +498,11 @@ document.addEventListener("change", (event) => {
 });
 document.addEventListener("htmx:oobAfterSwap", refreshActivity);
 document.addEventListener("DOMContentLoaded", refreshActivity);
+
+// The setup page's theme applies as soon as it is chosen (it is saved too).
+document.addEventListener("change", (event) => {
+  if (event.target.id !== "theme") return;
+  const theme = event.target.value;
+  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+  else delete document.documentElement.dataset.theme;
+});

@@ -209,6 +209,23 @@ def test_choosing_the_same_course_keeps_its_findings_and_another_replaces_them(
 # The demo
 
 
+def test_the_editor_and_theme_are_saved_on_their_own(tmp_path):
+    course = make_course(tmp_path / "course")
+    state, _ = make_state(tmp_path)
+    state.choose(Choice(course, ai_provider="gemini", ai_model="gemini-x"))
+    assert state.save_preferences("typora", "dark")
+    saved = load_config(state.config_path)
+    assert (saved.editor, saved.theme) == ("typora", "dark")
+    assert (saved.course_dir, saved.ai_provider) == (course, "gemini")  # kept
+    settled(state)
+
+
+def test_the_editor_and_theme_wait_for_a_course_to_be_saved(tmp_path):
+    state, _ = make_state(tmp_path)
+    assert not state.save_preferences("typora", "dark")
+    assert not state.config_path.exists()
+
+
 def test_choosing_a_folder_of_courses_adds_each_and_opens_the_first(tmp_path):
     shelf = tmp_path / "courses"
     second = make_course(shelf / "CS212")

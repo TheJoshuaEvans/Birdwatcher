@@ -230,6 +230,29 @@ class AppState:
             self._open(self.config.course_dir)
             return None
 
+    def save_preferences(self, editor, theme):
+        """
+        Save the editor that opens files and the theme now, keeping every
+        other setting. Settings exist once a course is saved: before that,
+        nothing is saved (the choices go with the first course).
+
+        Args:
+            editor (str): The editor's id (one of `editors`).
+            theme (str): The theme (see core.config.Config.theme).
+
+        Returns:
+            bool: Whether they were saved.
+        """
+        with self._lock:
+            if self.config is None:
+                return False
+            self.config = replace(self.config, editor=editor, theme=theme)
+            save_config(self.config_path, self.config)
+        _log.info(
+            "editor %s and theme %s saved", editor, theme, extra=activity(SETTINGS)
+        )
+        return True
+
     def remove_course(self, course_dir):
         """
         Take a course off the saved course list (core.config.without_course);

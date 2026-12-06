@@ -40,6 +40,7 @@ urlpatterns = [
     path("setup/", views.setup, name="setup"),
     path("setup/demo/", views.demo_status, name="demo-status"),
     path("setup/browse/", views.browse, name="browse"),
+    path("setup/preferences/", views.preferences, name="preferences"),
     path("setup/reset/", views.reset, name="reset"),
     path("setup/delete-log/", views.delete_log, name="delete-log"),
     path("setup/ai/provider/", ai_views.provider_details, name="ai-provider"),
