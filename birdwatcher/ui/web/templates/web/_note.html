@@ -2,7 +2,7 @@
   <div class="note-head"><span class="badge {{ item.tone }}">{{ item.label }}</span><b>{{ item.title }}</b><span class="muted small push">{{ item.where }}</span></div>
   <div>{{ item.finding.message }}</div>
   {% if item.alike %}<div class="muted small alike">{{ item.alike.count }} times in this file{% if item.alike.lines %} (line{{ item.alike.lines|length|pluralize }} {% for n in item.alike.lines %}{% if not forloop.first %}, {% endif %}{% if n == item.finding.line %}{{ n }}{% else %}<a href="/files/?page={{ page|urlencode }}&amp;line={{ n }}&amp;{{ query }}" data-goto-line="{{ n }}" title="Go to the one on line {{ n }}">{{ n }}</a>{% endif %}{% endfor %}){% endif %}</div>{% endif %}
-  {% if item.fixed %}<div class="line"><span class="sign">−</span>{{ item.fixed.0 }}<br><span class="sign">+</span>{{ item.fixed.1 }}</div>
+  {% if item.fixed %}<div class="line">{% for old in item.fixed.0 %}<span class="sign">−</span>{{ old }}<br>{% endfor %}{% for new in item.fixed.1 %}<span class="sign">+</span>{{ new }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>
   {% elif item.line %}<div class="line">{{ item.line }}</div>{% endif %}
   {% if item.is_ignored %}<div class="muted small">Ignored: {{ item.row.ignore.reason|default:"no reason given" }}</div>{% endif %}
   {% if item.verdict %}<div class="verdict small"><span class="badge ai">AI</span> <b>{% if item.keep %}keep{% else %}typo: '{{ item.verdict.correction }}'{% endif %}</b> {{ item.verdict.reason }}</div>{% endif %}

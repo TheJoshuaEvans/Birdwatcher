@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from birdwatcher.core.findings import Finding, Fix, Severity
+from birdwatcher.core.findings import Edit, Finding, Fix, Severity
 from birdwatcher.session.pages import Block
 from birdwatcher.ui.web.render import (
     fixed_lines,
@@ -55,23 +55,47 @@ def test_a_line_is_escaped_with_its_problem_marked():
 
 
 def test_a_fix_shows_the_whole_line_with_only_the_change_marked():
-    before, after = fixed_lines("[go](#old) & on", FIXED)
-    assert before == "[go](<del>#old</del>) &amp; on"
-    assert after == "[go](<ins>#new</ins>) &amp; on"
+    before, after = fixed_lines(["one", "two", "[go](#old) & on"], FIXED)
+    assert before == ["[go](<del>#old</del>) &amp; on"]
+    assert after == ["[go](<ins>#new</ins>) &amp; on"]
 
 
 def test_an_applied_fix_is_found_by_its_new_text():
-    before, after = fixed_lines("[go](#new) & on", FIXED)  # the file now holds the fix
-    assert before == "[go](<del>#old</del>) &amp; on"
-    assert after == "[go](<ins>#new</ins>) &amp; on"
+    lines = ["one", "two", "[go](#new) & on"]  # the file now holds the fix
+    before, after = fixed_lines(lines, FIXED)
+    assert before == ["[go](<del>#old</del>) &amp; on"]
+    assert after == ["[go](<ins>#new</ins>) &amp; on"]
 
 
 def test_a_fix_elsewhere_or_without_its_text_shows_no_lines():
-    assert fixed_lines("nothing here", FIXED) is None
+    assert fixed_lines(["one", "two", "nothing here"], FIXED) is None
     other_line = Finding(
         "links", Severity.ERROR, "a.md", 2, "m", Fix(3, "#old", "#new")
     )
-    assert fixed_lines("[go](#old)", other_line) is None
+    assert fixed_lines(["one", "two", "[go](#old)"], other_line) is None
+    assert fixed_lines(["one"], FIXED) is None  # the file is shorter now
+
+
+LABEL = Finding(
+    "labels",
+    Severity.WARNING,
+    "a.md",
+    1,
+    "m",
+    Fix(1, "Bash", "", also=(Edit(2, "```", "```bash"),)),
+)
+
+
+def test_a_fix_over_several_lines_shows_each_old_line_then_each_new_one():
+    before, after = fixed_lines(["Bash", "```", "echo hi", "```"], LABEL)
+    assert before == ["<del>Bash</del>", "<del>```</del>"]
+    assert after == ["<ins></ins>", "<ins>```bash</ins>"]
+
+
+def test_an_applied_fix_that_emptied_its_line_still_shows():
+    before, after = fixed_lines(["", "```bash", "echo hi", "```"], LABEL)
+    assert before == ["<del>Bash</del>", "<del>```</del>"]
+    assert after == ["<ins></ins>", "<ins>```bash</ins>"]
 
 
 # A whole page, as the course's site shows it (kramdown, plus the site's own

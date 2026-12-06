@@ -128,8 +128,10 @@ def finding_item(state, row, cache=None):
     """What a card or a note shows about a finding (open, fixed or ignored)."""
     session = state.session
     finding = row.finding
-    text = _line_text(session, finding, cache)
-    fixed = fixed_lines(text, finding) if text else None
+    cache = {} if cache is None else cache
+    text = _line_text(session, finding, cache)  # reads the file into cache
+    lines = cache.get(finding.path, [])
+    fixed = fixed_lines(lines, finding) if finding.line is not None else None
     verdict = session.verdict(finding) if row.is_open else None
     return {
         "row": row,

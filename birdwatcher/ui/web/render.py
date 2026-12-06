@@ -18,6 +18,7 @@ from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
 from birdwatcher.checks.anchors import ATX_HEADING, EXPLICIT_ID, heading_id
+from birdwatcher.core.findings import Edit
 
 MARKDOWN_EXTENSIONS = ["fenced_code", "tables", "sane_lists"]
 TOC_MARKER = "[TOC]"  # Typora's, which the course's site turns into a table of contents
@@ -287,33 +288,58 @@ def marked_line(text, span):
     )
 
 
-def fixed_lines(text, finding):
+def fixed_lines(lines, finding):
     """
-    A finding's whole line before and after its fix, with only the change
+    Every line a finding's fix changes (its own line, then any in Fix.also,
+    in line order), whole, before and after the fix, with only the changes
     marked (<del> and <ins>).
 
     Args:
-        text (str): The finding's line, as it is now: before the fix, or
-            after it (a fixed finding's line holds the fix's new text).
+        lines (Sequence[str]): The finding's file, line by line, as it is now:
+            before the fix, or after it (a fixed finding's lines hold the
+            fix's new text).
         finding (Finding): The finding.
 
     Returns:
-        tuple[SafeString, SafeString] | None: The line before and after, or
-            None when the fix is not on this line or neither its old nor its
-            new text is there.
+        tuple[list[SafeString], list[SafeString]] | None: The lines before
+            and the lines after, or None when the fix is not on the finding's
+            line or that line holds neither its old nor its new text. A
+            further line holding neither is left out.
     """
     fix = finding.fix
     if fix is None or fix.line != finding.line:
         return None
-    if fix.before and fix.before in text:
-        found = fix.before
-    elif fix.after and fix.after in text:
-        found = fix.after
+    own = Edit(fix.line, fix.before, fix.after)
+    before, after = [], []
+    for edit in sorted([own, *fix.also], key=lambda edit: edit.line):
+        marked = _marked_edit(lines, edit)
+        if marked is None and edit is own:
+            return None
+        if marked is not None:
+            before.append(marked[0])
+            after.append(marked[1])
+    return before, after
+
+
+def _marked_edit(lines, edit):
+    """An edit's line before and after it (see fixed_lines), or None."""
+    if not 1 <= edit.line <= len(lines):
+        return None
+    text = lines[edit.line - 1]
+    # New text that holds the old (``` to ```bash) holds it after the fix too.
+    if edit.after and edit.before in edit.after and edit.after in text:
+        found = edit.after
+    elif edit.before and edit.before in text:
+        found = edit.before
+    elif edit.after and edit.after in text:
+        found = edit.after
+    elif not edit.after and not text.strip():
+        found = ""  # the fix emptied the line
     else:
         return None
     at = text.index(found)
     head, tail = escape(text[:at]), escape(text[at + len(found) :])
     return (
-        mark_safe(f"{head}<del>{escape(fix.before)}</del>{tail}"),
-        mark_safe(f"{head}<ins>{escape(fix.after)}</ins>{tail}"),
+        mark_safe(f"{head}<del>{escape(edit.before)}</del>{tail}"),
+        mark_safe(f"{head}<ins>{escape(edit.after)}</ins>{tail}"),
     )

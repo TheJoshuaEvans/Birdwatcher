@@ -12,7 +12,7 @@ import sys
 import pytest
 
 from birdwatcher.core.config import load_config
-from birdwatcher.core.findings import Finding, Fix, Severity
+from birdwatcher.core.findings import Edit, Finding, Fix, Severity
 from birdwatcher.session.app import Choice
 from birdwatcher.session.course_test import (
     BROKEN,
@@ -122,6 +122,17 @@ def test_a_page_is_rendered_with_each_note_beside_its_block(tmp_path):
     )
     assert block and "Broken link." in block.group(1)
     assert "<script>alert" not in body  # the course's page cannot run anything
+
+
+def test_a_note_shows_every_line_its_fix_changes(tmp_path):
+    two_lines = Fix(
+        3, "the broken line", "the fixed line", also=(Edit(4, "four", "4"),)
+    )
+    finding = Finding("links", Severity.ERROR, "docs/A.md", 3, "Two lines.", two_lines)
+    client, _, _, _ = course_page(tmp_path, [finding])
+    body = html(client.get("/files/", {"page": "docs/A.md"}))
+    assert "<del>the broken line</del>" in body and "<ins>the fixed line</ins>" in body
+    assert "<del>four</del>" in body and "<ins>4</ins>" in body
 
 
 def notes_beside(body, start, end):
