@@ -294,6 +294,16 @@ def act_open(request):
 
 
 @require_POST
+def act_open_file(request):
+    """Open a file of the course (path=) in the editor at its top, or show a
+    folder in the file browser."""
+    state = app_state()
+    return answer(
+        request, [state.open_path(request.POST.get("path", ""))], changed=False
+    )
+
+
+@require_POST
 def act_rerun(request):
     """Check the course again (fresh=1 asks every web site afresh)."""
     app_state().session.start_check(fresh=request.POST.get("fresh") == "1")

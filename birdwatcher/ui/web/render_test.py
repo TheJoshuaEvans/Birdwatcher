@@ -16,6 +16,7 @@ from birdwatcher.ui.web.render import (
     marked_line,
     render_markdown,
     render_page,
+    render_source,
 )
 
 FIXED = Finding("links", Severity.ERROR, "a.md", 3, "m", Fix(3, "#old", "#new"))
@@ -173,6 +174,16 @@ def test_a_whole_page_still_cannot_run_anything():
         )
     )
     assert "<script" not in html and "onerror" not in html
+
+
+def test_source_is_shown_line_by_line_with_numbers_and_never_run():
+    blocks = [Block(1, 2, "<script>alert(1)</script>\n  x = 1"), Block(4, 4, "y")]
+    first, second = render_source(blocks)
+    assert first.startswith('<pre class="source">')
+    assert '<span class="ln">1</span>&lt;script&gt;alert(1)&lt;/script&gt;' in first
+    assert '<span class="ln">2</span>  x = 1' in first  # indentation kept
+    assert "<script>" not in first
+    assert '<span class="ln">4</span>y' in second
 
 
 if __name__ == "__main__":

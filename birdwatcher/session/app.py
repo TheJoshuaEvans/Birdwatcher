@@ -748,14 +748,37 @@ class AppState:
                 with the line to look at when the editor opens files at the
                 top.
         """
-        target = self.session.course_dir / finding.path
-        if target.is_dir():
-            try:
-                self._show_folder(target)
-            except OSError as error:
-                return Notice(f"Could not show the folder: {error}", ERROR)
-            return Notice(f"Showing {finding.path}.")
+        if (self.session.course_dir / finding.path).is_dir():
+            return self._show(finding.path)
         return self.open_file(finding.path, finding.line or 1)
+
+    def open_path(self, path):
+        """
+        Open a file of the open course in the chosen editor at its top, or
+        show one of its folders in the file browser.
+
+        Args:
+            path (str): The file or folder, relative to the course folder (not
+                the course folder itself).
+
+        Returns:
+            Notice: What happened, as for open_finding; ERROR for a path that
+                is not in the course.
+        """
+        root = self.session.course_dir.resolve()
+        target = (root / path).resolve()
+        if target == root or not target.is_relative_to(root) or not target.exists():
+            return Notice(f"{path or 'That'} is not in the course.", ERROR)
+        if target.is_dir():
+            return self._show(path)
+        return self.open_file(path, 1)
+
+    def _show(self, path):
+        try:
+            self._show_folder(self.session.course_dir / path)
+        except OSError as error:
+            return Notice(f"Could not show the folder: {error}", ERROR)
+        return Notice(f"Showing {path}.")
 
     def open_file(self, path, line):
         """

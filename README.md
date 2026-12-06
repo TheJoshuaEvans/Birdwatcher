@@ -39,7 +39,7 @@ uv run birdwatcher check --list-checks
 uv run birdwatcher mcp                # serve an AI assistant (see Using Birdwatcher from an AI assistant)
 ```
 
-The rail on the left of every page leads to the views: **Home** (`h`) and **Pages** (`g`) at the top, **Activity** (`t`) and **Setup** (`s`) at the bottom. The bar along the top names the course (with DEMO for the demo), shows a check or an AI question while it runs, with its progress and a **Stop** button (`x`), and has **Check again** (`r`) and **Ask sites afresh**, which checks again asking every web site anew instead of reusing the day's answers. Findings appear as each check finishes, so the quick checks show at once while a slow one is still running; when checking again, each check's previous findings stay until its new results arrive. Light and dark follow your system unless the setup page says otherwise.
+The rail on the left of every page leads to the views: **Home** (`h`) and **Files** (`f`) at the top, **Activity** (`t`) and **Setup** (`s`) at the bottom. The bar along the top names the course (with DEMO for the demo), shows a check or an AI question while it runs, with its progress and a **Stop** button (`x`), and has **Check again** (`r`) and **Ask sites afresh**, which checks again asking every web site anew instead of reusing the day's answers. Findings appear as each check finishes, so the quick checks show at once while a slow one is still running; when checking again, each check's previous findings stay until its new results arrive. Light and dark follow your system unless the setup page says otherwise.
 
 ### Setup
 
@@ -51,11 +51,11 @@ Under **Your data**, **Delete the log** deletes the activity log, and **Reset se
 
 ### Home
 
-What is left to do in the course: how many findings need a look, **quick wins** (the checks with the most suggested fixes ready, at least three, each with **Fix all**, after a confirmation), the findings by check, and the pages with the most to fix. Each opens in Pages, where the findings are; **Open the pages** (`g`) starts at the page with the most to fix.
+What is left to do in the course: how many findings need a look, **quick wins** (the checks with the most suggested fixes ready, at least three, each with **Fix all**, after a confirmation), the findings by check, and the pages with the most to fix. Each opens in Files, where the findings are; **Open Files** (`f`) starts at the file with the most to fix.
 
-### Pages
+### Files
 
-The course as its readers see it. Pick a page from the tree on the left (the box above it finds a page by name; each file shows how many findings it has). The page is shown as the published site shows it: headings, tables of contents for a `[TOC]` line, footnotes linked both ways, and Mermaid diagrams. Every block with a finding is coloured by its worst one, with its notes in the margin beside it: each note has the buttons for what can be done with it (**Fix**, **Undo**, **Clear**, **Ignore**, **Stop ignoring**, **Add word**, **Ask AI**, **Open**).
+The course as its readers see it. Pick a file from the tree on the left (the box above it finds a file by name; each shows how many findings it has). The tree holds the site's Markdown pages, by name, and every other file with findings (code, HTML, styles, notebooks), by its full name in a quieter colour; a folder with findings about itself (a renumbering leftover, say) has its own count, which opens them. A page is shown as the published site shows it: headings, tables of contents for a `[TOC]` line, footnotes linked both ways, and Mermaid diagrams. Every block with a finding is coloured by its worst one, with its notes in the margin beside it: each note has the buttons for what can be done with it (**Fix**, **Undo**, **Clear**, **Ignore**, **Stop ignoring**, **Add word**, **Ask AI**, **Open**). Other text files are shown as source, line by line with their numbers, with their notes beside them the same way; a notebook, a picture or a file too long to read in the page shows its notes only. **Open in editor** (`e`) opens the file at its top (a folder in your file browser).
 
 The **chips** above the page show or hide errors, warnings and info (each with how many; Birdwatcher remembers the choice, and starts with errors and warnings) and fixed and ignored findings. A minimap beside the page marks where its notes are (click it to jump there), and the arrow buttons, or `n` and `p`, step to the next and previous note. **View on site** (`w`) opens the page on the published site. When the page has spelling errors the AI has not judged yet, **Ask AI about N spelling errors** asks about them all at once, after showing what it would take.
 
@@ -217,7 +217,7 @@ Checks produce findings as plain data: the check, the severity, the file and lin
 
 ### Ideas for later
 
-- Simulated students who work through the labs using only the published materials, and leave notes where they get stuck (missing setup steps, unclear wording, links that lead nowhere), shown in Pages beside the lines they are about.
+- Simulated students who work through the labs using only the published materials, and leave notes where they get stuck (missing setup steps, unclear wording, links that lead nowhere), shown in Files beside the lines they are about.
 - A view of all your courses at once (which ones need attention), and a word list for each course.
 - Python code blocks that don't parse, ignoring `>>>` prompts and deliberate placeholders such as `???`.
 - Lab self-numbering: page titles and main headings that name a different lab than their folder.

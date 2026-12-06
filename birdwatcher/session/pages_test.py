@@ -8,7 +8,13 @@ import sys
 
 import pytest
 
-from birdwatcher.session.pages import Block, course_pages, page_blocks
+from birdwatcher.session.pages import (
+    SOURCE_LIMIT,
+    Block,
+    course_pages,
+    page_blocks,
+    source_blocks,
+)
 
 PAGE = """---
 title: A page
@@ -59,6 +65,51 @@ def test_a_page_that_is_not_there_has_no_blocks(tmp_path):
     write(tmp_path, "docs/notes.txt", "text\n")
     assert page_blocks(tmp_path, "docs/notes.txt") is None
     assert page_blocks(tmp_path, "../outside.md") is None
+
+
+SOURCE = (
+    "function a() {\n  return 1;\n}\n\n\n// two blank lines above\nconst b = a();\n"
+)
+
+
+def test_a_source_file_is_split_at_blank_lines_keeping_every_line(tmp_path):
+    write(tmp_path, "docs/js/app.js", SOURCE)
+    blocks = source_blocks(tmp_path, "docs/js/app.js")
+    assert [(b.start, b.end) for b in blocks] == [(1, 3), (6, 7)]
+    assert blocks[0].text == "function a() {\n  return 1;\n}"
+
+
+def test_a_source_file_keeps_its_first_lines_and_fences(tmp_path):
+    write(tmp_path, "notes.txt", "---\nnot front matter\n```\n\nstill split\n")
+    blocks = source_blocks(tmp_path, "notes.txt")
+    assert [(b.start, b.end) for b in blocks] == [(1, 3), (5, 5)]
+
+
+def test_an_empty_source_file_has_no_blocks(tmp_path):
+    write(tmp_path, "empty.css", "")
+    assert source_blocks(tmp_path, "empty.css") == []
+
+
+@pytest.mark.parametrize(
+    ("path", "content"),
+    [
+        ("Labs/a.ipynb", '{"cells": []}'),  # a notebook: its notes only
+        ("docs/logo.png", "\x89PNG\x00\x1a"),  # not text
+        ("docs/big.js", "x" * (SOURCE_LIMIT + 1)),  # too long to read in a page
+    ],
+)
+def test_some_files_cannot_be_shown_as_source(tmp_path, path, content):
+    write(tmp_path, path, content)
+    assert source_blocks(tmp_path, path) is None
+
+
+def test_only_the_courses_own_files_are_shown_as_source(tmp_path):
+    write(tmp_path, "course/docs/a.js", SOURCE)
+    write(tmp_path, "outside.js", SOURCE)
+    course = tmp_path / "course"
+    assert source_blocks(course, "../outside.js") is None
+    assert source_blocks(course, "docs") is None  # a folder
+    assert source_blocks(course, "docs/missing.js") is None
 
 
 @pytest.mark.parametrize(

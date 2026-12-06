@@ -15,7 +15,7 @@
       <span><b>{{ summary.counts.info }}</b> info</span>
     </div>
   </div>
-  {% if summary.needs_look %}<a class="button primary big" href="/pages/" data-act="open-pages" title="The page with the most to fix">Open the pages <span class="key">g</span></a>{% endif %}
+  {% if summary.needs_look %}<a class="button primary big" href="/files/" data-act="open-files" title="The file with the most to fix">Open Files <span class="key">f</span></a>{% endif %}
 </section>
 
 {% if wins %}
@@ -58,7 +58,7 @@
     <h2 class="section-title">Pages with the most to fix</h2>
     <div class="card page-list">
       {% for item in pages %}
-      <a class="page-row" href="/pages/?page={{ item.page.path|urlencode }}">
+      <a class="page-row" href="/files/?page={{ item.page.path|urlencode }}">
         <span><span class="name">{{ item.name }}</span><span class="where">{{ item.folder }}</span></span>
         <span class="stack" aria-hidden="true">{% for bar in item.bars %}<span class="{{ bar.severity }}" style="width: {{ bar.share }}%"></span>{% endfor %}</span>
         <span class="muted small">{{ item.total }}</span>
@@ -73,7 +73,7 @@
     <div class="card future">
       <h3>Coming next: simulated students</h3>
       <p class="muted">Fledgling students work through the labs in order and leave notes where they got stuck: missing setup steps, unclear wording, links that lead nowhere. Their notes will appear here, and in the margins of each page.</p>
-      <div><a class="button" href="/pages/">See the pages</a></div>
+      <div><a class="button" href="/files/">See the pages</a></div>
     </div>
   </section>
 </div>

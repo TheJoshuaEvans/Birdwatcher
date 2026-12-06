@@ -1,20 +1,23 @@
 """
 The web app's main views: Home (what is left, quick wins, by check, the
-worst pages) and Pages (the course's pages rendered as readers see them,
-with each note beside its block). They act through the actions (/act/...,
+worst pages) and Files (the course's Markdown pages rendered as readers see
+them, its other files with findings as source, each note beside its block,
+and the other courses on the list). They act through the actions (/act/...,
 ui/web/actions.py), which ask the page to fetch its parts again (the
 findings-changed event).
 
-Addresses: / and /home/part/; /pages/ and
-/pages/reader/ (page= the page, info=1 shows info notes, line= a line to
-show); /act/fix-check/ (POST, check=) fixes a check's fixable findings.
+Addresses: / and /home/part/; /files/ and /files/reader/ (page= a file or
+folder of the course, line= a line to show, course= a course on the list to
+open first); /files/tree/ and /files/courses/ (the tree's parts, fetched
+again); /course-file/PATH (the course's images); /act/fix-check/ (POST,
+check=) fixes a check's fixable findings.
 
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
 from collections import Counter
 from http import HTTPStatus
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlencode
 
 from django.http import FileResponse, Http404, HttpResponse
@@ -29,7 +32,7 @@ from birdwatcher.core.course import published_page_url
 from birdwatcher.core.findings import Severity
 from birdwatcher.session.app import Choice
 from birdwatcher.session.course import ERROR, WARNING, Notice
-from birdwatcher.session.pages import course_pages, page_blocks
+from birdwatcher.session.pages import course_pages, page_blocks, source_blocks
 from birdwatcher.session.rows import FIXED, IGNORED, OPEN
 from birdwatcher.session.view import overview, problem_span
 from birdwatcher.ui.web.actions import (
@@ -40,14 +43,29 @@ from birdwatcher.ui.web.actions import (
     filters_from,
 )
 from birdwatcher.ui.web.context import take_notices
-from birdwatcher.ui.web.render import fixed_lines, marked_line, render_page
+from birdwatcher.ui.web.render import (
+    fixed_lines,
+    marked_line,
+    render_page,
+    render_source,
+)
 from birdwatcher.ui.web.site import app_state
 
 # The colours of notes, blocks, pages and the minimap, the most pressing first:
 # a block or page takes the tone of its most pressing note.
 TONES = ("error", "warning", "info", FIXED, IGNORED)
-OPEN_DEPTH = 2  # folder levels of the pages tree open at first
-# The course files Pages serves (render.render_page), by extension.
+OPEN_DEPTH = 2  # folder levels of the files tree open at first
+# How the reader shows a path: a Markdown page rendered, a text file as source,
+# only the notes of a file it cannot show (a notebook, a picture), a folder's
+# own notes, or a path that is not in the course.
+PAGE, SOURCE, NOTES_ONLY, FOLDER, MISSING = (
+    "page",
+    "source",
+    "notes",
+    "folder",
+    "missing",
+)
+# The course files Files serves (render.render_page), by extension.
 IMAGE_TYPES = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -136,7 +154,7 @@ def finding_item(state, row, cache=None):
 
 def _pages_for_check(rows, check_id, shown, fixable_only=False):
     """
-    Where Pages shows a check's open findings best: the page with the most
+    Where Files shows a check's open findings best: the page with the most
     of them (those the shown severities show, when there are any), at the
     first. A check whose findings are all hidden turns their severity on.
     """
@@ -148,7 +166,7 @@ def _pages_for_check(rows, check_id, shown, fixable_only=False):
     visible = [finding for finding in found if finding.severity in shown]
     chosen = visible or found
     if not chosen:
-        return "/pages/"
+        return "/files/"
     per_page = Counter(finding.path for finding in chosen)
     page = min(per_page, key=lambda path: (-per_page[path], path))
     lines = [f.line for f in chosen if f.path == page and f.line is not None]
@@ -158,10 +176,10 @@ def _pages_for_check(rows, check_id, shown, fixable_only=False):
         values = [
             (FILTERS_MARK, "1"),
             *[("sev", level.value) for level in Severity if level in wanted],
-            ("fixed", "1"),  # as Pages shows them unless told otherwise
+            ("fixed", "1"),  # as Files shows them unless told otherwise
             *values,
         ]
-    return "/pages/?" + urlencode(values)
+    return "/files/?" + urlencode(values)
 
 
 def _home_context(state):
@@ -260,31 +278,70 @@ def act_fix_check(request):
     return answer(request, [notice], started=True)
 
 
-# Pages
+# Files
 
 
-def _tree(pages, counts, tones, current):
-    """The pages as nested folders: {"name", "path", "folders", "files",
-    "total"}."""
-    root = {"name": "", "path": "", "folders": {}, "files": [], "total": 0}
-    for path in pages:
+def _tree_files(course_dir, found):
+    """
+    What the tree shows: the site's Markdown pages and every other file with
+    findings, in path order, and apart from them the folders with findings
+    of their own.
+
+    Args:
+        course_dir (Path): The course folder.
+        found (Iterable[str]): The paths with findings, in any state.
+
+    Returns:
+        tuple[list[str], set[str]]: The files, and the folders.
+    """
+    files, folders = set(course_pages(course_dir)), set()
+    for path in found:
+        (folders if (Path(course_dir) / path).is_dir() else files).add(path)
+    return sorted(files), folders
+
+
+def _is_page(path):
+    return path.lower().endswith(".md")
+
+
+def _shown_name(path):
+    """A file's name in the tree and the reader: a page's without ".md"."""
+    name = PurePosixPath(path).name
+    return name[: -len(".md")] if _is_page(name) else name
+
+
+def _tree(files, counts, tones, current, folders=()):
+    """The files as nested folders: {"name", "path", "folders", "files",
+    "total", "own", "tone", "current"}; a folder's own count and tone are its
+    findings about itself (those in `folders`)."""
+
+    def folder_node(path):
+        return {
+            "name": PurePosixPath(path).name,
+            "path": path,
+            "folders": {},
+            "files": [],
+            "total": 0,
+        }
+
+    root = folder_node("")
+
+    def folder_at(parts):
         node = root
+        for depth, part in enumerate(parts):
+            path = "/".join(parts[: depth + 1])
+            node = node["folders"].setdefault(part, folder_node(path))
+        return node
+
+    for path in folders:
+        folder_at(path.split("/"))
+    for path in files:
         parts = path.split("/")
-        for depth, part in enumerate(parts[:-1]):
-            node = node["folders"].setdefault(
-                part,
-                {
-                    "name": part,
-                    "path": "/".join(parts[: depth + 1]),
-                    "folders": {},
-                    "files": [],
-                    "total": 0,
-                },
-            )
-        node["files"].append(
+        folder_at(parts[:-1])["files"].append(
             {
                 "path": path,
-                "name": parts[-1].removesuffix(".md"),
+                "name": _shown_name(path),
+                "other": not _is_page(path),
                 "count": counts.get(path, 0),
                 "tone": tones.get(path, ""),
                 "current": path == current,
@@ -296,11 +353,18 @@ def _tree(pages, counts, tones, current):
             finish(child, depth + 1) for _, child in sorted(node["folders"].items())
         ]
         node["folders"] = folders
-        node["total"] = sum(f["count"] for f in node["files"]) + sum(
-            f["total"] for f in folders
+        node["own"] = counts.get(node["path"], 0) if node["path"] else 0
+        node["tone"] = tones.get(node["path"], "")
+        node["current"] = bool(node["path"]) and node["path"] == current
+        node["total"] = (
+            node["own"]
+            + sum(f["count"] for f in node["files"])
+            + sum(f["total"] for f in folders)
         )
-        node["has_current"] = any(f["current"] for f in node["files"]) or any(
-            f["has_current"] for f in folders
+        node["has_current"] = (
+            node["current"]
+            or any(f["current"] for f in node["files"])
+            or any(f["has_current"] for f in folders)
         )
         node["open"] = depth < OPEN_DEPTH or node["has_current"]
         return node
@@ -333,7 +397,11 @@ def _others_context(state, filters, refresh=True):
                 tone = IGNORED if item.ignore is not None else finding.severity.value
                 counts[finding.path] = counts.get(finding.path, 0) + 1
                 tones[finding.path] = worst([tones.get(finding.path, ""), tone])
-            tree = _tree(course_pages(other.course_dir), counts, tones, None)
+            files, folders = _tree_files(
+                other.course_dir,
+                (item.finding.path for item in other.snapshot.findings),
+            )
+            tree = _tree(files, counts, tones, None, folders)
             node.update(tree=tree, total=tree["total"], tone=worst(tones.values()))
         others.append(node)
     return {
@@ -345,7 +413,7 @@ def _others_context(state, filters, refresh=True):
 
 def other_courses(request):
     """
-    The Pages tree's other courses (polled while they are being checked):
+    The Files tree's other courses (polled while they are being checked):
     no content (204) while they are still being checked and nothing changed
     since version `v`; otherwise their part of the tree.
     """
@@ -358,7 +426,7 @@ def other_courses(request):
     filters = filters_from(request.GET, state)
     context = {
         "query": filter_query(filters),
-        # Polling only reads: showing Pages is what has the courses checked.
+        # Polling only reads: showing Files is what has the courses checked.
         **_others_context(state, filters, refresh=False),
     }
     return render(request, "web/_other_courses.html", context)
@@ -406,15 +474,18 @@ def _notes(session, filters):
 
 
 def course_tree(request):
-    """The open course's part of the Pages tree, fetched again whenever the
+    """The open course's part of the Files tree, fetched again whenever the
     findings change (page= marks the page shown)."""
     state = app_state()
     if state.session is None:
         return _no_course()
     filters = filters_from(request.GET, state)
-    _, _, counts, tones = _notes(state.session, filters)
+    rows, _, counts, tones = _notes(state.session, filters)
     page = request.GET.get("page", "")
-    tree = _tree(course_pages(state.session.course_dir), counts, tones, page)
+    files, folders = _tree_files(
+        state.session.course_dir, (row.finding.path for row in rows)
+    )
+    tree = _tree(files, counts, tones, page, folders)
     return render(
         request,
         "web/_course_tree.html",
@@ -440,20 +511,23 @@ def _reader_context(state, params):
     session = state.session
     filters = filters_from(params, state)
     rows, notes, counts, tones = _notes(session, filters)
-    pages = course_pages(session.course_dir)
-    page = params.get("page") or max(pages, key=lambda p: counts.get(p, 0), default="")
+    files, folders = _tree_files(session.course_dir, (row.finding.path for row in rows))
+    page = params.get("page") or max(
+        [*files, *folders], key=lambda p: counts.get(p, 0), default=""
+    )
     mine = sorted(
         (row for row in notes if row.finding.path == page),
         key=lambda row: (row.finding.line or 0, row.finding.check),
     )
     cache = {}
     items = [finding_item(state, row, cache) for row in mine]
-    blocks = page_blocks(session.course_dir, page) if page else None
+    kind, blocks, shown = _shown_as(session.course_dir, page)
     open_rows = [row for row in rows if row.is_open]
     context = {
         "page": page,
-        "page_name": Path(page).name.removesuffix(".md") if page else "",
-        "folder": Path(page).parent.as_posix() if page else "",
+        "kind": kind,
+        "page_name": _shown_name(page) if page else "",
+        "folder": PurePosixPath(page).parent.as_posix() if page else "",
         "filters": filters,
         "query": filter_query(filters),
         "chips": [
@@ -468,12 +542,14 @@ def _reader_context(state, params):
         "fixed_count": sum(1 for row in rows if row.state == FIXED),
         "ignored_count": sum(1 for row in rows if row.state == IGNORED),
         "line": params.get("line", ""),
-        "site_url": published_page_url(session.course_dir, page) if page else None,
-        "tree": _tree(pages, counts, tones, page),
+        "site_url": published_page_url(session.course_dir, page)
+        if kind == PAGE
+        else None,
+        "tree": _tree(files, counts, tones, page, folders),
         **_others_context(state, filters),
         **_course_naming(state),
         "notes": items,
-        "missing": page and blocks is None and page.lower().endswith(".md"),
+        "missing": kind == MISSING,
         **_ask_context(state, page),
     }
     if blocks is None:
@@ -481,7 +557,7 @@ def _reader_context(state, params):
         return context
     placed = set()
     rows = []
-    for block, html in zip(blocks, render_page(blocks, page), strict=True):
+    for block, html in zip(blocks, shown, strict=True):
         here = [item for item in items if block.holds(item["finding"].line)]
         placed.update(item["key"] for item in here)
         rows.append(
@@ -495,6 +571,27 @@ def _reader_context(state, params):
     context["rows"] = rows
     context["loose"] = [item for item in items if item["key"] not in placed]
     return context
+
+
+def _shown_as(course_dir, path):
+    """How the reader shows a path: its kind (PAGE, SOURCE, NOTES_ONLY,
+    FOLDER, MISSING, or "" for none), its blocks (None unless a page or
+    source) and their HTML."""
+    if not path:
+        return "", None, None
+    root = Path(course_dir).resolve()
+    target = (root / path).resolve()
+    if target == root or not target.is_relative_to(root):
+        return MISSING, None, None
+    if target.is_dir():
+        return FOLDER, None, None
+    blocks = page_blocks(course_dir, path)
+    if blocks is not None:
+        return PAGE, blocks, render_page(blocks, path)
+    blocks = source_blocks(course_dir, path)
+    if blocks is not None:
+        return SOURCE, blocks, render_source(blocks)
+    return (NOTES_ONLY if target.is_file() else MISSING), None, None
 
 
 def _ask_context(state, page):
@@ -515,7 +612,7 @@ def _ask_context(state, page):
 
 def course_file(request, path):
     """
-    An image from the open course's files, for the pages Pages shows (see
+    An image from the open course's files, for the pages Files shows (see
     render.render_page). Only images inside the course folder are served
     (anything else is not found), never cached, and with a policy that lets
     nothing in them run (an SVG can hold scripts).
@@ -538,8 +635,8 @@ def course_file(request, path):
     return response
 
 
-def pages(request):
-    """Pages: the course as readers see it, with its notes, and the other
+def files(request):
+    """Files: the course as readers see it, with its notes, and the other
     courses on the list in its tree; course= (a folder on the list) opens
     that course first."""
     state = app_state()
@@ -547,8 +644,8 @@ def pages(request):
     if state.session is None:
         return _no_course()
     context = _reader_context(state, request.GET)
-    context.update({"rail": "pages", "notices": take_notices()})
-    return render(request, "web/pages.html", context)
+    context.update({"rail": "files", "notices": take_notices()})
+    return render(request, "web/files.html", context)
 
 
 def reader(request):

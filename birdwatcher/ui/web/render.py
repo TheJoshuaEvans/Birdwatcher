@@ -62,7 +62,7 @@ def render_markdown(text, page=None):
 
 
 def _course_image(folder, address):
-    """An image address as Pages shows it: a relative one from the course."""
+    """An image address as Files shows it: a relative one from the course."""
     parts = urllib.parse.urlsplit(address)
     if not parts.path or parts.scheme or parts.netloc or address.startswith("/"):
         return address  # another site's, the site root's, or not a file
@@ -225,6 +225,32 @@ def _toc(headings):
     return mark_safe(
         f'<nav class="toc" aria-label="Table of contents"><ul>{"".join(links)}</ul></nav>'
     )
+
+
+def render_source(blocks):
+    """
+    Show a file's blocks as source, never as what they would make: each
+    line escaped, after its number.
+
+    Args:
+        blocks (Sequence[Block]): The file's blocks (session.pages.source_blocks).
+
+    Returns:
+        list[SafeString]: One <pre class="source"> per block, in order, each
+            line a <span class="sl"> holding <span class="ln">NUMBER</span>
+            and its text.
+    """
+    shown = []
+    for block in blocks:
+        # Each line is its own box (a long one wraps under its own text), so
+        # no newline goes between them.
+        lines = "".join(
+            f'<span class="sl"><span class="ln">{block.start + index}</span>'
+            f"{escape(line)}</span>"
+            for index, line in enumerate(block.text.split("\n"))
+        )
+        shown.append(mark_safe(f'<pre class="source">{lines}</pre>'))
+    return shown
 
 
 def marked_line(text, span):

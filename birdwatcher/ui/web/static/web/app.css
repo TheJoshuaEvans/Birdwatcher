@@ -542,7 +542,6 @@ button.small { padding: 3px 10px; font-size: 0.82rem; }
 }
 .bar span { display: block; height: 100%; background: var(--accent); }
 
-.tree { flex: 1; min-height: 0; overflow: auto; padding: 6px 0 24px; }
 
 .empty { color: var(--muted); padding: 24px 16px; }
 
@@ -676,6 +675,22 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
 }
 .tree a .n[class*="tone-"],
 .tree .course-name .n[class*="tone-"] { background: var(--tone); }
+/* Files that are not pages read quieter, so the course's pages stand out. */
+.tree a.other { color: var(--muted); }
+.tree a.other.active { color: var(--text); }
+/* A folder's own findings: a count on its line that opens them. */
+.tree summary a.own {
+  display: inline-block;
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  background: var(--tone, var(--warning));
+  align-self: center;
+}
+.tree summary a.own.active { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Every course on the list: the open one first, the others folded */
 .tree .course > summary.course-name {
@@ -763,6 +778,20 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
 .block table { border-collapse: collapse; font-family: var(--font); font-size: 0.88rem; }
 .block td, .block th { border: 1px solid var(--border); padding: 4px 8px; }
 .block img { max-width: 100%; }
+/* A file shown as source: its lines as written, each after its number. */
+.block.code { font-family: var(--mono); font-size: 0.84rem; line-height: 1.55; }
+.block pre.source {
+  margin: 2px 0;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  font-size: inherit;
+  white-space: pre-wrap;
+  overflow: visible;
+}
+/* A long line wraps under its own text, not under the numbers. */
+.source .sl { display: block; padding-left: 4.6em; text-indent: -4.6em; min-height: 1.55em; }
+.source .ln { display: inline-block; width: 3.4em; margin-right: 1.2em; text-indent: 0; text-align: right; color: var(--muted); user-select: none; }
 /* One colour per tone, everywhere: the badge's colours. */
 .tone-error { --tone: var(--error); --tone-soft: var(--error-soft); }
 .tone-warning { --tone: var(--warning); --tone-soft: var(--warning-soft); }

@@ -1,4 +1,4 @@
-// Page behaviours: tabs and dialogs, the theme shown as it is chosen, Pages'
+// Page behaviours: tabs and dialogs, the theme shown as it is chosen, Files'
 // reader and tree, the Activity page's chips, and the keyboard shortcuts.
 
 // Tabs, dialogs, the theme
@@ -102,7 +102,7 @@ function press(names) {
   return false;
 }
 
-// Pages: the tree's filter, notes lighting their block, landing on a line
+// Files: the tree's filter, notes lighting their block, landing on a line
 
 function centerIn(pane, element) {
   // Scroll the pane itself: scrollIntoView would scroll every ancestor too.
@@ -135,7 +135,7 @@ document.addEventListener("DOMContentLoaded", () => {
   drawDiagrams();
 });
 
-// Pages: Mermaid diagrams, drawn as the course's site draws them
+// Files: Mermaid diagrams, drawn as the course's site draws them
 
 function drawDiagrams() {
   const diagrams = [...document.querySelectorAll("#reader pre.mermaid:not([data-processed])")];
@@ -161,7 +161,7 @@ document.addEventListener("click", (event) => {
   block.classList.add("lit");
 });
 
-// Pages: the minimap and the note buttons
+// Files: the minimap and the note buttons
 
 function notedBlocks() {
   return [...document.querySelectorAll("#reader .block[data-tone]")];
@@ -247,7 +247,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
   }
 });
 
-// Changing a filter chip on Pages shows the page again with the new filters.
+// Changing a filter chip on Files shows the file again with the new filters.
 document.addEventListener("change", (event) => {
   event.target.closest("form[data-autosubmit]")?.submit();
 });
@@ -267,9 +267,9 @@ document.addEventListener("input", (event) => {
   if (words.length) document.querySelectorAll("#tree details").forEach((folder) => (folder.open = true));
 });
 
-// Getting around: h home, g pages, t activity, s setup; r checks again, x
+// Getting around: h home, f files, t activity, s setup; r checks again, x
 // stops what runs.
-const VIEW_KEYS = { h: "/", g: "/pages/", t: "/activity/", s: "/setup/" };
+const VIEW_KEYS = { h: "/", f: "/files/", t: "/activity/", s: "/setup/" };
 
 document.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -284,6 +284,8 @@ document.addEventListener("keydown", (event) => {
     stepNote(key === "n" ? 1 : -1);
   } else if (document.getElementById("minimap") && key === "w") {
     press(["view-site"]);
+  } else if (document.getElementById("minimap") && key === "e") {
+    press(["open-file"]);
   } else if (key in VIEW_KEYS) {
     window.location.href = VIEW_KEYS[key];
   } else if (key === "r") {
@@ -331,7 +333,7 @@ document.addEventListener("change", (event) => {
   else delete document.documentElement.dataset.theme;
 });
 
-// Pages: courses and folders keep the folding the reader chose while the
+// Files: courses and folders keep the folding the reader chose while the
 // tree is fetched again (as findings arrive and other courses are checked).
 // Until chosen, a fold stays as the server drew it.
 

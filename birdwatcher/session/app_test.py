@@ -536,6 +536,23 @@ def test_a_finding_about_a_folder_opens_the_file_browser(tmp_path):
     assert desktop.editors["vscode"].opened == []
 
 
+def test_a_path_opens_a_file_at_its_top_or_shows_a_folder(tmp_path):
+    state, desktop, course = opened_state(tmp_path)
+    assert state.open_path("docs/A.md").level == INFO
+    assert desktop.editors["vscode"].opened == [(course / "docs" / "A.md", 1)]
+    state.open_path("docs")
+    assert desktop.folders == [course / "docs"]
+
+
+@pytest.mark.parametrize("path", ["docs/missing.md", "../outside.md", ""])
+def test_only_the_courses_own_files_and_folders_open(tmp_path, path):
+    state, desktop, _ = opened_state(tmp_path)
+    (tmp_path / "outside.md").write_text("x\n", encoding="utf-8")
+    assert state.open_path(path).level == ERROR
+    assert desktop.editors["vscode"].opened == []
+    assert desktop.folders == []
+
+
 def test_an_editor_that_opens_at_the_top_names_the_line(tmp_path):
     state, _, _ = opened_state(tmp_path, editor="typora")
     notice = state.open_finding(BROKEN)

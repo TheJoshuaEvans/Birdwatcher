@@ -58,7 +58,7 @@ def triggers(response):
 def page_text(client, path, **filters):
     """A page's text as Pages shows it, with filters (fixed=1, ignored=1)."""
     params = {"page": path, "filters": "1", "sev": ["error", "warning"], **filters}
-    return text(client.get("/pages/reader/", params))
+    return text(client.get("/files/reader/", params))
 
 
 def states(state):
@@ -71,7 +71,7 @@ def states(state):
 
 def test_the_top_bar_names_the_course_with_its_path_on_hover(tmp_path):
     client, state, _, _ = course_page(tmp_path)
-    page = client.get("/pages/")
+    page = client.get("/files/")
     assert state.session.course_dir.name in text(page)
     assert f'title="{state.session.course_dir}"' in html(page)
     assert "DEMO" not in text(page)
@@ -82,7 +82,7 @@ def test_the_demo_is_marked_as_the_demo(tmp_path):
     client, state, _ = web(tmp_path, demo=demo, checks=Checks([BROKEN]))
     state.try_demo(Choice(None))
     settled(state)
-    assert "DEMO" in text(client.get("/pages/"))
+    assert "DEMO" in text(client.get("/files/"))
 
 
 # Fixing

@@ -59,14 +59,14 @@ def home_links(client):
 def test_home_cards_open_pages_where_their_findings_are(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND, NOTE])
     links = home_links(client)
-    assert "/pages/?page=docs%2FA.md&amp;line=3" in links  # the links check
-    assert "/pages/" in links  # the main button: the page with the most to fix
+    assert "/files/?page=docs%2FA.md&amp;line=3" in links  # the links check
+    assert "/files/" in links  # the main button: the page with the most to fix
     assert not [link for link in links if link.startswith("/review/")]
 
 
 def test_quick_wins_open_pages_at_their_first_fix(tmp_path):
     client, _, _, _ = course_page(tmp_path, STRAY)
-    assert "/pages/?page=docs%2FA.md&amp;line=1" in home_links(client)
+    assert "/files/?page=docs%2FA.md&amp;line=1" in home_links(client)
 
 
 def test_a_check_with_only_hidden_findings_opens_pages_showing_them(tmp_path):
@@ -101,7 +101,7 @@ MARKDOWN = "# Title\n\nthe broken line\n\nA paragraph.\n\n<script>alert(1)</scri
 
 def test_pages_lists_the_sites_pages_with_their_notes(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND])
-    page = client.get("/pages/")
+    page = client.get("/files/")
     shown = text(page)
     assert "A" in shown and "B" in shown  # the course's pages, by name
     assert re.search(r'data-page="docs/A.md"[^>]*>.*?\b1\b', html(page), re.DOTALL)
@@ -110,7 +110,7 @@ def test_pages_lists_the_sites_pages_with_their_notes(tmp_path):
 def test_a_page_is_rendered_with_each_note_beside_its_block(tmp_path):
     client, state, _, _ = course_page(tmp_path, [BROKEN])
     (state.session.course_dir / "docs" / "A.md").write_text(MARKDOWN, encoding="utf-8")
-    page = client.get("/pages/", {"page": "docs/A.md"})
+    page = client.get("/files/", {"page": "docs/A.md"})
     body = html(page)
     assert '<h1 id="title">Title</h1>' in body  # with the id the site gives it
     block = re.search(
@@ -124,7 +124,7 @@ def test_a_page_is_rendered_with_each_note_beside_its_block(tmp_path):
 
 def test_a_page_that_is_not_there_says_so(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN])
-    assert "not in the course" in text(client.get("/pages/", {"page": "docs/nope.md"}))
+    assert "not in the course" in text(client.get("/files/", {"page": "docs/nope.md"}))
 
 
 ALL = {"filters": "1", "sev": ["error", "warning", "info"]}
@@ -132,26 +132,26 @@ ALL = {"filters": "1", "sev": ["error", "warning", "info"]}
 
 def test_pages_have_the_lists_filters_with_counts(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND, NOTE])
-    page = client.get("/pages/", {"page": "docs/B.md"})
+    page = client.get("/files/", {"page": "docs/B.md"})
     shown = text(page)
     for chip in ("Errors 1", "Warnings 1", "Info 1", "Fixed 0", "Ignored 0"):
         assert chip in shown
     assert "A note." not in shown  # info is hidden by default, as on the list
-    with_info = text(client.get("/pages/", {"page": "docs/B.md", **ALL}))
+    with_info = text(client.get("/files/", {"page": "docs/B.md", **ALL}))
     assert "A note." in with_info
 
 
 def test_the_severities_chosen_on_pages_are_remembered(tmp_path):
     client, state, _, _ = course_page(tmp_path, [BROKEN, NOTE])
-    client.get("/pages/", {"page": "docs/B.md", **ALL})
+    client.get("/files/", {"page": "docs/B.md", **ALL})
     assert load_config(state.config_path).shown_severities == set(Severity)
-    assert "A note." in text(client.get("/pages/", {"page": "docs/B.md"}))
+    assert "A note." in text(client.get("/files/", {"page": "docs/B.md"}))
 
 
 def test_moving_between_pages_keeps_the_filters(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN, NOTE])
-    page = client.get("/pages/", {"page": "docs/A.md", **ALL})
-    [link] = re.findall(r'href="(/pages/\?page=docs(?:%2F|/)B\.md[^"]*)"', html(page))
+    page = client.get("/files/", {"page": "docs/A.md", **ALL})
+    [link] = re.findall(r'href="(/files/\?page=docs(?:%2F|/)B\.md[^"]*)"', html(page))
     assert "sev=info" in link.replace("&amp;", "&")
 
 
@@ -161,13 +161,13 @@ def test_fixed_and_ignored_notes_show_when_chosen(tmp_path):
     client.post("/act/fix/", {"f": key(BROKEN)})
     settled(state)
     client.post("/act/ignore/", {"f": key(SECOND)})
-    shown = html(client.get("/pages/", {"page": "docs/A.md"}))
+    shown = html(client.get("/files/", {"page": "docs/A.md"}))
     assert "FIXED" in text_of(shown)  # fixed notes show by default, as on the list
     assert 'data-act="undo"' in shown
-    hidden = client.get("/pages/", {"page": "docs/B.md"})
+    hidden = client.get("/files/", {"page": "docs/B.md"})
     assert "Second problem." not in text(hidden)
     ignored = client.get(
-        "/pages/",
+        "/files/",
         {"page": "docs/B.md", "filters": "1", "sev": ["warning"], "ignored": "1"},
     )
     assert "IGNORED" in text(ignored)
@@ -177,7 +177,7 @@ def test_fixed_and_ignored_notes_show_when_chosen(tmp_path):
 def test_each_block_carries_the_tone_of_its_worst_note(tmp_path):
     client, state, _, _ = course_page(tmp_path, [BROKEN, NOTE])
     (state.session.course_dir / "docs" / "A.md").write_text(MARKDOWN, encoding="utf-8")
-    body = html(client.get("/pages/", {"page": "docs/A.md"}))
+    body = html(client.get("/files/", {"page": "docs/A.md"}))
     assert re.search(r'data-start="3" data-end="3" data-tone="error"', body)
     assert (
         'data-nav="next"' in body and 'data-nav="previous"' in body
@@ -186,11 +186,11 @@ def test_each_block_carries_the_tone_of_its_worst_note(tmp_path):
 
 def test_a_page_links_to_its_published_copy(tmp_path):
     client, state, _, _ = course_page(tmp_path, [BROKEN])
-    page = html(client.get("/pages/", {"page": "docs/A.md"}))
+    page = html(client.get("/files/", {"page": "docs/A.md"}))
     assert 'data-act="view-site"' not in page  # no GitHub repository known
     marker = state.session.course_dir / ".birdwatcher-repo"
     marker.write_text("lcc-cit/CS212-CourseMaterials\n", encoding="utf-8")
-    page = html(client.get("/pages/", {"page": "docs/A.md"}))
+    page = html(client.get("/files/", {"page": "docs/A.md"}))
     assert 'href="https://lcc-cit.github.io/CS212-CourseMaterials/A.html"' in page
 
 
@@ -204,14 +204,14 @@ def rail_links(body):
     return re.findall(r'href="([^"]+)"|class="(spacer)"', rail)
 
 
-@pytest.mark.parametrize("address", ["/", "/pages/", "/activity/", "/setup/"])
+@pytest.mark.parametrize("address", ["/", "/files/", "/activity/", "/setup/"])
 def test_every_view_has_the_rail_with_the_aids_at_the_bottom(tmp_path, address):
     client, _, _, _ = course_page(tmp_path, [BROKEN])
     links = [href or spacer for href, spacer in rail_links(html(client.get(address)))]
-    assert links == ["/", "/", "/pages/", "spacer", "/activity/", "/setup/"]
+    assert links == ["/", "/", "/files/", "spacer", "/activity/", "/setup/"]
 
 
-@pytest.mark.parametrize("address", ["/review/", "/findings/", "/detail/"])
+@pytest.mark.parametrize("address", ["/review/", "/findings/", "/detail/", "/pages/"])
 def test_the_old_views_are_gone(tmp_path, address):
     client, _, _, _ = course_page(tmp_path, [BROKEN])
     assert client.get(address).status_code == 404
@@ -219,11 +219,100 @@ def test_the_old_views_are_gone(tmp_path, address):
 
 def test_a_note_shows_its_fix_in_its_line_and_marks_a_word(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN, SCKIT])
-    fixed = html(client.get("/pages/reader/", {"page": "docs/A.md"}))
+    fixed = html(client.get("/files/reader/", {"page": "docs/A.md"}))
     assert "<del>the broken line</del>" in fixed
     assert "<ins>the fixed line</ins>" in fixed
-    spelled = html(client.get("/pages/reader/", {"page": "docs/S.md"}))
+    spelled = html(client.get("/files/reader/", {"page": "docs/S.md"}))
     assert "<mark>sckit</mark>" in spelled
+
+
+# Files beyond the Markdown pages
+
+SCRIPT = Finding("spelling", Severity.ERROR, "docs/js/app.js", 2, "Odd word: retuns.")
+LAB_PAGE = Finding("labels", Severity.WARNING, "docs/lab.html", 3, "Lab page note.")
+NOTEBOOK = Finding("python-style", Severity.WARNING, "docs/a.ipynb", None, "Cell 2.")
+FOLDER_NOTE = Finding("numbering", Severity.WARNING, "docs/Labs", None, "Leftover.")
+CODE = "function a() {\n  // retuns one\n  return 1;\n}\n\nconst b = a();\n"
+HTML = "<html>\n<body>\n<script>alert(1)</script>\n</body>\n</html>\n"
+
+
+def with_files(tmp_path, findings):
+    client, state, desktop, checks = course_page(tmp_path, findings)
+    course = state.session.course_dir
+    (course / "docs" / "js").mkdir()
+    (course / "docs" / "js" / "app.js").write_text(CODE, encoding="utf-8")
+    (course / "docs" / "js" / "clean.js").write_text(CODE, encoding="utf-8")
+    (course / "docs" / "lab.html").write_text(HTML, encoding="utf-8")
+    (course / "docs" / "a.ipynb").write_text('{"cells": []}', encoding="utf-8")
+    (course / "docs" / "Labs").mkdir()
+    return client, state, desktop, checks
+
+
+def tree_entry(body, path):
+    found = re.search(
+        rf'<a [^>]*data-page="{re.escape(path)}"[^>]*>.*?</a>', body, re.DOTALL
+    )
+    return found and found.group(0)
+
+
+def test_the_tree_holds_other_files_with_findings_by_their_full_name(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [BROKEN, SCRIPT])
+    body = html(client.get("/files/"))
+    script = tree_entry(body, "docs/js/app.js")
+    assert script and "app.js" in text_of(script) and "other" in script
+    page = tree_entry(body, "docs/A.md")
+    assert page and "A.md" not in text_of(page) and "other" not in page
+    assert tree_entry(body, "docs/js/clean.js") is None  # nothing found in it
+
+
+def test_a_code_file_shows_as_source_with_notes_beside_its_lines(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [SCRIPT])
+    body = html(client.get("/files/", {"page": "docs/js/app.js"}))
+    block = re.search(
+        r'<div class="block[^"]*" data-start="1" data-end="4"[^>]*>(.*?)</div>\s*<div class="notes">(.*?)</div>\s*</div>',
+        body,
+        re.DOTALL,
+    )
+    assert block, "the first block, lines 1 to 4, with its notes beside it"
+    source, notes = block.groups()
+    assert "// retuns one" in text_of(source) and "2" in text_of(source)
+    assert "Odd word: retuns." in text_of(notes)
+    assert "app.js" in text(client.get("/files/", {"page": "docs/js/app.js"}))
+
+
+def test_a_files_source_is_shown_never_run(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [LAB_PAGE])
+    body = html(client.get("/files/", {"page": "docs/lab.html"}))
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in body
+    assert "<script>alert" not in body
+    assert "Lab page note." in text_of(body)
+
+
+def test_a_notebook_shows_its_notes(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [NOTEBOOK])
+    shown = text(client.get("/files/", {"page": "docs/a.ipynb"}))
+    assert "Cell 2." in shown
+    assert "cells" not in shown  # not its JSON
+
+
+def test_a_folder_with_findings_of_its_own_opens_with_its_notes(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [FOLDER_NOTE])
+    body = html(client.get("/files/"))
+    assert re.search(r'href="/files/\?page=docs(?:%2F|/)Labs[^"]*"', body)
+    shown = text(client.get("/files/", {"page": "docs/Labs"}))
+    assert "Leftover." in shown and "folder" in shown
+
+
+def test_a_file_opens_in_the_editor_from_its_header(tmp_path):
+    client, state, desktop, _ = with_files(tmp_path, [SCRIPT])
+    reader = html(client.get("/files/reader/", {"page": "docs/js/app.js"}))
+    assert 'data-act="open-file"' in reader
+    client.post("/act/open-file/", {"path": "docs/js/app.js"})
+    assert desktop.editors["vscode"].opened == [
+        (state.session.course_dir / "docs" / "js" / "app.js", 1)
+    ]
+    response = client.post("/act/open-file/", {"path": "../elsewhere.md"})
+    assert 'class="notice error"' in html(response)
 
 
 # Every course in Pages
@@ -234,19 +323,19 @@ def test_the_open_courses_tree_catches_up_with_its_check(tmp_path):
     checks.gate.clear()
     client, state, _ = web(tmp_path, checks=checks)
     state.choose(Choice(make_course(tmp_path / "course")))
-    page = html(client.get("/pages/", {"page": "docs/B.md"}))
+    page = html(client.get("/files/", {"page": "docs/B.md"}))
     tree = re.search(r'<div id="course-tree"[^>]*>', page)
     assert tree and "findings-changed" in tree.group(0)  # it fetches itself again
-    assert "tone-warning" not in html(client.get("/pages/tree/", {"page": "docs/B.md"}))
+    assert "tone-warning" not in html(client.get("/files/tree/", {"page": "docs/B.md"}))
     checks.gate.set()
     settled(state)
-    after = html(client.get("/pages/tree/", {"page": "docs/B.md"}))
+    after = html(client.get("/files/tree/", {"page": "docs/B.md"}))
     assert re.search(r'data-page="docs/B.md"[^>]*>.*?class="n tone-warning">1<', after)
 
 
 def test_folders_keep_a_name_for_staying_unfolded(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN])
-    assert 'data-fold="' in html(client.get("/pages/"))
+    assert 'data-fold="' in html(client.get("/files/"))
 
 
 def with_other_course(tmp_path):
@@ -280,7 +369,7 @@ def course_block(page, folder):
 
 def test_pages_shows_every_course_with_its_counts(tmp_path):
     client, state, course, other = with_other_course(tmp_path)
-    page = html(client.get("/pages/"))
+    page = html(client.get("/files/"))
     current = re.search(
         r'<details class="course current"[^>]* open>\s*<summary[^>]*>(.*?)</summary>',
         page,
@@ -296,7 +385,7 @@ def test_pages_shows_every_course_with_its_counts(tmp_path):
 
 def test_a_page_of_another_course_opens_that_course(tmp_path):
     client, state, _, other = with_other_course(tmp_path)
-    page = client.get("/pages/", {"course": str(other), "page": "docs/B.md"})
+    page = client.get("/files/", {"course": str(other), "page": "docs/B.md"})
     assert page.status_code == 200
     assert state.session.course_dir == other
     assert "B" in text(page)
@@ -306,7 +395,7 @@ def test_a_page_of_another_course_opens_that_course(tmp_path):
 def test_a_course_not_on_the_list_is_never_opened(tmp_path):
     client, state, course, _ = with_other_course(tmp_path)
     elsewhere = make_course(tmp_path / "elsewhere")
-    client.get("/pages/", {"course": str(elsewhere)})
+    client.get("/files/", {"course": str(elsewhere)})
     assert state.session.course_dir == course
     settled(state)
 
@@ -314,7 +403,7 @@ def test_a_course_not_on_the_list_is_never_opened(tmp_path):
 def test_the_other_courses_part_is_sent_again_only_when_it_changed(tmp_path):
     client, state, _, other = with_other_course(tmp_path)
     version = state.other_courses_version()
-    part = client.get("/pages/courses/", {"v": version})
+    part = client.get("/files/courses/", {"v": version})
     assert part.status_code == 200
     assert str(other) in html(part)
     assert "every 1s" not in html(part)  # nothing is being checked: no polling
@@ -339,7 +428,7 @@ def test_a_pages_images_are_served_from_the_course(tmp_path):
     (state.session.course_dir / "docs" / "A.md").write_text(
         "# A\n\n![a](Images/a.png)\n", encoding="utf-8"
     )
-    page = html(client.get("/pages/", {"page": "docs/A.md"}))
+    page = html(client.get("/files/", {"page": "docs/A.md"}))
     assert 'src="/course-file/docs/Images/a.png"' in page
     image = client.get("/course-file/docs/Images/a.png")
     assert image.status_code == 200
