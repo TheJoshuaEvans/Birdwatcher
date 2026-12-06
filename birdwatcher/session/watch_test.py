@@ -274,6 +274,20 @@ def test_a_path_no_longer_ignored_is_read_again(tmp_path):
     assert BROKEN in [item.finding for item in snapshot.findings]
 
 
+def test_an_ignore_of_one_line_is_respected_on_that_line_only(tmp_path):
+    watch, _, course, settings = watched(tmp_path)
+    path = settings / "ignored.json"
+    line = (course / "docs" / "A.md").read_text(encoding="utf-8").splitlines()[2]
+    save_ignores(path, course, [ignore_finding(BROKEN, "", WHEN, line_text=line)])
+    snapshot, _ = watch.current()
+    [ignored] = [item for item in snapshot.findings if item.ignore is not None]
+    assert ignored.finding == BROKEN
+    save_ignores(path, course, [ignore_finding(BROKEN, "", WHEN, line_text="other")])
+    touched(path)
+    snapshot, _ = watch.current()
+    assert [item for item in snapshot.findings if item.ignore is not None] == []
+
+
 def test_an_ai_verdict_decides_a_spelling_errors_fix(tmp_path):
     watch, _, course, settings = watched(tmp_path, FakeCourse(links=[SCKIT]))
     word, context = verdict_key(course, SCKIT)

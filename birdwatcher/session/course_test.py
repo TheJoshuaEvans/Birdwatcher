@@ -11,6 +11,7 @@ import re
 import sys
 import threading
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -498,6 +499,55 @@ def test_findings_alike_can_be_fixed_together(tmp_path):
     report = session.fix_all(session.alike("docs/S.md")[early.id])
     assert (report.fixed, report.total) == (2, 2)
     assert session.wait(WAIT)
+
+
+def with_repeats(tmp_path):
+    """A session whose S.md has the same misspelling on lines 2 and 5."""
+    checks = Checks(REPEATS)
+    session = checked(make_session(tmp_path, checks))
+    page = session.course_dir / "docs" / "S.md"
+    page.write_text("x\ndatset one\nx\nDatset\ndatset two\n", encoding="utf-8")
+    return session, checks, page
+
+
+def states_of(session, *findings):
+    by_id = {row.finding.id: row.state for row in session.rows()}
+    return [by_id.get(finding.id) for finding in findings]
+
+
+def test_ignoring_one_of_findings_alike_leaves_the_others(tmp_path):
+    session, _, _ = with_repeats(tmp_path)
+    late, early = REPEATS[0], REPEATS[1]
+    session.ignore(early.id, "on purpose")
+    assert states_of(session, early, late) == [IGNORED, OPEN]
+    session.unignore(early.id)
+    assert states_of(session, early, late) == [OPEN, OPEN]
+
+
+def test_ignoring_all_alike_ignores_every_one_in_the_file(tmp_path):
+    session, _, _ = with_repeats(tmp_path)
+    late, early = REPEATS[0], REPEATS[1]
+    session.ignore(early.id)  # one first: ignoring all takes its place
+    session.ignore(late.id, "not a typo here", alike=True)
+    assert states_of(session, early, late) == [IGNORED, IGNORED]
+    again = checked(make_session(tmp_path, Checks(REPEATS), course=session.course_dir))
+    assert states_of(again, early, late) == [IGNORED, IGNORED]  # remembered
+    [row] = [r for r in again.rows() if r.finding.id == early.id]
+    assert row.ignore.reason == "not a typo here"  # the one ignore of all
+
+
+def test_an_ignore_of_one_finding_follows_its_line_when_it_moves(tmp_path):
+    session, checks, page = with_repeats(tmp_path)
+    early = REPEATS[1]
+    session.ignore(early.id)
+    page.write_text("new\nx\ndatset one\nx\nDatset\ndatset two\n", encoding="utf-8")
+    moved = [
+        replace(f, line=f.line + 1, fix=replace(f.fix, line=f.line + 1))
+        for f in REPEATS
+    ]
+    checks.links = moved
+    checked(session)
+    assert states_of(session, moved[1], moved[0]) == [IGNORED, OPEN]
 
 
 # Ignoring files and folders

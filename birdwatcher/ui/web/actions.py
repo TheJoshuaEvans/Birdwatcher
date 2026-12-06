@@ -276,6 +276,20 @@ def act_ignore(request):
 
 
 @require_POST
+def act_ignore_alike(request):
+    """Ignore an open finding (f=) and every finding like it in its file,
+    now and later (CourseSession.ignore with alike), with an optional reason
+    (reason=)."""
+    state = app_state()
+    row = _row_or_none(state, request)
+    if row is None or not row.is_open:
+        return _gone(request)
+    reason = request.POST.get("reason", "")
+    notice = state.session.ignore(row.finding.id, reason, alike=True)
+    return answer(request, [notice])
+
+
+@require_POST
 def act_unignore(request):
     """Bring an ignored finding back (f=)."""
     state = app_state()

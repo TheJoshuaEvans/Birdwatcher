@@ -18,6 +18,7 @@
       {% if item.can_add_word %}<button type="button" class="small" hx-post="{% url 'act-add-word' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Add word</button>{% endif %}
       {% if item.can_ask %}<button type="button" class="small" hx-post="{% url 'act-ask' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Ask AI</button>{% endif %}
       <button type="button" class="small" hx-post="{% url 'act-ignore' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Ignore</button>
+      {% if item.alike.count > 1 %}<button type="button" class="small" hx-post="{% url 'act-ignore-alike' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none" title="Ignore every one of these in this file, now and later">Ignore all {{ item.alike.count }}</button>{% endif %}
     {% endif %}
     <button type="button" class="small quiet" hx-post="{% url 'act-open' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Open</button>
   </div>

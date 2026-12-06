@@ -32,6 +32,8 @@ from birdwatcher.core.fixes import FixError, apply_fix, undo_fix
 from birdwatcher.core.ignores import (
     covering,
     ignore_finding,
+    ignore_for,
+    line_of,
     load_ignores,
     load_path_ignores,
     save_ignores,
@@ -499,6 +501,7 @@ class CourseSession:
         """
         with self._lock:
             found = [] if self._run is None else self._run.findings
+            lines = {}  # each file read once, for ignores of one line
             found = [f for f in found if self._settling.get(f.id, ("",))[0] != FIXED]
             present = {f.id for f in found}
             found += [
@@ -507,7 +510,7 @@ class CourseSession:
                 if state == OPEN and finding.id not in present
             ]
             rows = [
-                Row(finding, ignore=self._ignore_for(finding))
+                Row(finding, ignore=self._ignore_for(finding, lines))
                 for finding in map(self._with_ai_fix, found)
             ]
             rows += [Row(entry.finding, entry) for entry in self._fixed]
@@ -518,8 +521,10 @@ class CourseSession:
             ]
         return sorted(rows, key=row_order)
 
-    def _ignore_for(self, finding):
-        return next((i for i in self._ignores if i.matches(finding)), None)
+    def _ignore_for(self, finding, lines):
+        return ignore_for(
+            self._ignores, finding, lambda: line_of(self.course_dir, finding, lines)
+        )
 
     def _row(self, finding_id, state):
         return next(
@@ -739,14 +744,17 @@ class CourseSession:
         self._changed()
         save_fixed(self._fix_log_path, self.course_dir, self._fixed)
 
-    def ignore(self, finding_id, reason=""):
+    def ignore(self, finding_id, reason="", alike=False):
         """
-        Ignore an open finding (core.ignores: matched by check, file and
-        message).
+        Ignore an open finding (core.ignores): only it, matched by check,
+        file, message and its line's text (so it stays ignored when lines
+        move), or with alike, every finding like it in the file (the same
+        check and message), now and later.
 
         Args:
             finding_id (str): The finding.
             reason (str): Why; may be empty.
+            alike (bool): Ignore every finding like it in its file too.
 
         Returns:
             Notice: What happened.
@@ -762,7 +770,13 @@ class CourseSession:
                 reason or "(none)",
                 extra=activity(IGNORE),
             )
-            self._ignores.append(ignore_finding(row.finding, reason, self._now()))
+            finding = row.finding
+            line_text = None if alike else line_of(self.course_dir, finding, {})
+            if alike:  # one ignore of them all takes the place of each one's
+                self._ignores = [i for i in self._ignores if not i.matches(finding)]
+            self._ignores.append(
+                ignore_finding(finding, reason, self._now(), line_text=line_text)
+            )
             self._save_ignores()
         return Notice("Ignored. Show ignored findings to bring it back.")
 
@@ -781,7 +795,17 @@ class CourseSession:
             if row is None:
                 return Notice(GONE, ERROR)
             _log.info("un-ignored %s", _describe(row.finding), extra=activity(IGNORE))
-            self._ignores = [i for i in self._ignores if not i.matches(row.finding)]
+            lines = {}
+            self._ignores = [
+                i
+                for i in self._ignores
+                if ignore_for(
+                    [i],
+                    row.finding,
+                    lambda: line_of(self.course_dir, row.finding, lines),
+                )
+                is None
+            ]
             self._save_ignores()
         return Notice("No longer ignored.")
 

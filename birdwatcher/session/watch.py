@@ -46,6 +46,8 @@ from birdwatcher.core.ignores import (
     PATH_IGNORE_FILE,
     Ignore,
     covering,
+    ignore_for,
+    line_of,
     load_ignores,
     load_path_ignores,
 )
@@ -353,8 +355,13 @@ class CourseWatch:
             key=lambda f: (f.path, -1 if f.line is None else f.line, f.check),
         )
         items = []
+        lines = {}  # each file read once, for ignores of one line
         for key, finding in zip(stable_keys(found), found, strict=True):
-            ignore = next((i for i in ignores if i.matches(finding)), None)
+            ignore = ignore_for(
+                ignores,
+                finding,
+                lambda finding=finding: line_of(self.course_dir, finding, lines),
+            )
             verdict = (
                 verdict_for(self.course_dir, finding, verdicts) if verdicts else None
             )

@@ -146,6 +146,24 @@ def test_a_note_says_where_else_in_the_file_it_is_and_fixes_them_all(tmp_path):
     )
 
 
+def test_findings_alike_are_ignored_one_at_a_time_or_all_together(tmp_path):
+    client, state, _, _ = course_page(tmp_path, REPEATS)
+    page = state.session.course_dir / "docs" / "S.md"
+    page.write_text("x\ndatset one\nx\nDatset\ndatset two\n", encoding="utf-8")
+    assert "Ignore all 2" in page_text(client, "docs/S.md")
+    late, early = REPEATS[0], REPEATS[1]
+    client.post("/act/ignore/", {"f": key(early)})
+    assert ("'datset' typo.", "open") in states(state)  # the other stays
+    client.post("/act/unignore/", {"f": key(early, "ignored")})
+    client.post("/act/ignore-alike/", {"f": key(late), "reason": "kept"})
+    in_file = {
+        row.state
+        for row in state.session.rows()
+        if row.finding.path == "docs/S.md" and row.finding.message == "'datset' typo."
+    }
+    assert in_file == {"ignored"}  # the one in another file is not alike
+
+
 def test_a_note_alone_in_its_file_offers_no_fix_all(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND])
     assert "Fix all" not in page_text(client, "docs/A.md")

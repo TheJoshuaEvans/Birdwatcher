@@ -17,7 +17,9 @@ from birdwatcher.core.ignores import (
     Ignore,
     covering,
     ignore_finding,
+    ignore_for,
     ignore_path,
+    line_of,
     load_ignores,
     load_path_ignores,
     save_ignores,
@@ -58,6 +60,43 @@ def test_an_ignore_still_matches_when_line_or_severity_change(change):
 def test_an_ignore_does_not_match_other_findings(change):
     ignore = ignore_finding(FINDING, "", WHEN)
     assert not ignore.matches(replace(FINDING, **change))
+
+
+LINE = "    ('short', 'low'): (['corp', 'coporate'])"
+
+
+def test_an_ignore_of_one_line_covers_only_the_finding_on_that_line():
+    one = ignore_finding(FINDING, "", WHEN, line_text=LINE)
+    assert ignore_for([one], FINDING, lambda: LINE) == one
+    assert ignore_for([one], FINDING, lambda: "another line") is None
+    moved = replace(FINDING, line=99)  # the same line, moved down
+    assert ignore_for([one], moved, lambda: LINE) == one
+
+
+def test_an_ignore_without_a_line_covers_every_finding_alike():
+    every = ignore_finding(FINDING, "", WHEN)
+    asked = []
+    assert ignore_for([every], FINDING, lambda: asked.append(1) or "x") == every
+    assert asked == []  # the line is read only when an ignore names one
+
+
+def test_an_ignores_line_survives_saving(tmp_path):
+    store = tmp_path / "ignored.json"
+    one = ignore_finding(FINDING, "why", WHEN, line_text=LINE)
+    every = ignore_finding(FINDING, "", WHEN)
+    save_ignores(store, tmp_path, [one, every])
+    assert load_ignores(store, tmp_path) == [one, every]
+
+
+def test_a_findings_line_is_read_from_its_file_once(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "Page.md").write_bytes(b"one\r\ntwo\n")  # Windows endings
+    cache = {}
+    finding = replace(FINDING, line=2)
+    assert line_of(tmp_path, finding, cache) == "two"
+    assert line_of(tmp_path, replace(FINDING, line=None), cache) is None
+    assert line_of(tmp_path, replace(FINDING, line=9), cache) is None
+    assert line_of(tmp_path, replace(FINDING, path="gone.md"), cache) is None
 
 
 def test_saved_ignores_load_back_per_course(tmp_path):

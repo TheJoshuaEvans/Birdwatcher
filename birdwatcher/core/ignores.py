@@ -2,9 +2,10 @@
 The ignore list: findings the user chose to ignore, remembered per course
 folder in a small JSON file.
 
-An ignore is matched by the finding's check, file and message, not its line,
-so it survives lines being added or removed above the finding. Identical
-findings in one file are ignored together.
+An ignore is matched by the finding's check, file and message, and by the
+text of its line rather than the line's number, so it survives lines being
+added or removed above the finding. An ignore without a line's text covers
+every finding alike in the file.
 
 A path ignore is a file or folder of the course that is not checked at all
 (someone else's library kept in the course, say), remembered the same way in
@@ -15,6 +16,7 @@ Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 from birdwatcher.core.course_store import read_entries, write_entries
 
@@ -33,6 +35,9 @@ class Ignore:
         message (str): The finding's message.
         reason (str): Why it is ignored, as the user wrote it; "" for none.
         ignored_at (datetime): When it was ignored, timezone-aware.
+        line_text (str | None): The text of the finding's line, when only the
+            finding on a line with that text is ignored (it still is when the
+            line moves); None ignores every finding alike in the file.
     """
 
     check: str
@@ -40,17 +45,19 @@ class Ignore:
     message: str
     reason: str
     ignored_at: datetime
+    line_text: str | None = None
 
     def matches(self, finding):
         """
-        Whether this ignore covers a finding.
+        Whether this ignore is about a finding like this one: the same check,
+        path and message (the line and severity do not matter). An ignore of
+        one line covers it only on that line too (see ignore_for).
 
         Args:
             finding (Finding): Any finding.
 
         Returns:
-            bool: True when the check, path and message are the same (the
-                line and severity do not matter).
+            bool: The answer.
         """
         return (self.check, self.path, self.message) == (
             finding.check,
@@ -59,7 +66,64 @@ class Ignore:
         )
 
 
-def ignore_finding(finding, reason, ignored_at):
+def ignore_for(ignores, finding, line_text):
+    """
+    The ignore that covers a finding, if any: one about findings like it
+    (Ignore.matches) that names no line, or names the finding's line.
+
+    Args:
+        ignores (Iterable[Ignore]): The ignores.
+        finding (Finding): The finding.
+        line_text (Callable[[], str | None]): The finding's line as it is
+            now; asked only when an ignore names a line.
+
+    Returns:
+        Ignore | None: The first that covers it.
+    """
+    line = None
+    asked = False
+    for ignore in ignores:
+        if not ignore.matches(finding):
+            continue
+        if ignore.line_text is None:
+            return ignore
+        if not asked:
+            line, asked = line_text(), True
+        if ignore.line_text == line:
+            return ignore
+    return None
+
+
+def line_of(course_dir, finding, cache):
+    """
+    The text of a finding's line, as the file has it now.
+
+    Args:
+        course_dir (Path): The course folder.
+        finding (Finding): The finding.
+        cache (dict): Lines read so far, by path; filled as files are read.
+
+    Returns:
+        str | None: The line without its line ending, or None for a finding
+            about a whole file, a line past the end, or a file that is gone.
+    """
+    if finding.line is None:
+        return None
+    if finding.path not in cache:
+        try:
+            text = (Path(course_dir) / finding.path).read_text(
+                encoding="utf-8", errors="replace"
+            )
+        except OSError:
+            text = None
+        cache[finding.path] = None if text is None else text.splitlines()
+    lines = cache[finding.path]
+    if lines is None or not 1 <= finding.line <= len(lines):
+        return None
+    return lines[finding.line - 1]
+
+
+def ignore_finding(finding, reason, ignored_at, line_text=None):
     """
     Make the ignore for a finding.
 
@@ -67,12 +131,19 @@ def ignore_finding(finding, reason, ignored_at):
         finding (Finding): The finding to ignore.
         reason (str): Why; leading and trailing spaces are dropped.
         ignored_at (datetime): When, timezone-aware.
+        line_text (str | None): Its line's text, to ignore only the finding
+            on that line; None for every finding alike in the file.
 
     Returns:
         Ignore: An ignore that matches the finding.
     """
     return Ignore(
-        finding.check, finding.path, finding.message, reason.strip(), ignored_at
+        finding.check,
+        finding.path,
+        finding.message,
+        reason.strip(),
+        ignored_at,
+        line_text,
     )
 
 
@@ -102,6 +173,7 @@ def load_ignores(path, course_dir):
                     message=entry["message"],
                     reason=entry["reason"],
                     ignored_at=ignored_at,
+                    line_text=entry.get("line_text"),
                 )
             )
         except (KeyError, TypeError, ValueError):
@@ -127,6 +199,7 @@ def save_ignores(path, course_dir, ignores):
             "message": ignore.message,
             "reason": ignore.reason,
             "ignored_at": ignore.ignored_at.isoformat(),
+            **({} if ignore.line_text is None else {"line_text": ignore.line_text}),
         }
         for ignore in ignores
     ]

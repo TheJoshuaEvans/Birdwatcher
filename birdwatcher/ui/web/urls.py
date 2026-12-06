@@ -25,6 +25,7 @@ urlpatterns = [
     path("act/undo/", actions.act_undo, name="act-undo"),
     path("act/clear/", actions.act_clear, name="act-clear"),
     path("act/ignore/", actions.act_ignore, name="act-ignore"),
+    path("act/ignore-alike/", actions.act_ignore_alike, name="act-ignore-alike"),
     path("act/unignore/", actions.act_unignore, name="act-unignore"),
     path("act/add-word/", actions.act_add_word, name="act-add-word"),
     path("act/open/", actions.act_open, name="act-open"),
