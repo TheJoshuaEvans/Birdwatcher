@@ -1,79 +1,32 @@
-<section class="card hero">
+<section class="card course-hero">
+  <div class="course-hero-head">
+    <h1>{{ course_name }}</h1>
+    {% if not summary.needs_look %}<span class="muted">All quiet in the canopy</span>{% endif %}
+    <span class="push"></span>
+    <a class="button primary big" href="/files/" data-act="open-files" title="The first note in the course">Open in Files <span class="key">f</span></a>
+  </div>
+  <div class="stack big" role="img" aria-label="{{ summary.counts.error }} errors, {{ summary.counts.warning }} warnings, {{ summary.counts.info }} info">
+    {% for bar in bars %}<span class="{{ bar.severity }}" style="width: {{ bar.share }}%"></span>{% endfor %}
+  </div>
+  <div class="legend">
+    <span><b>{{ summary.counts.error }}</b> error{{ summary.counts.error|pluralize }}</span>
+    <span><b>{{ summary.counts.warning }}</b> warning{{ summary.counts.warning|pluralize }}</span>
+    <span><b>{{ summary.counts.info }}</b> info</span>
+    <span class="push">{{ fixable }} with a fix ready{% if summary.handled %} · {{ summary.handled }} handled so far{% endif %}</span>
+  </div>
+  {% if pages %}
   <div>
-    {% if summary.needs_look %}
-    <h1>{{ summary.needs_look }} finding{{ summary.needs_look|pluralize }} need{{ summary.needs_look|pluralize:"s," }} a look</h1>
-    {% else %}
-    <h1>All quiet in the canopy</h1>
-    {% endif %}
-    <p class="muted">{% if summary.handled %}{{ summary.handled }} handled so far. {% endif %}{% if summary.counts.info %}Info notes ({{ summary.counts.info }}) wait aside until you want them.{% endif %}</p>
-    <div class="stack big" role="img" aria-label="{{ summary.counts.error }} errors, {{ summary.counts.warning }} warnings, {{ summary.counts.info }} info">
-      {% for bar in bars %}<span class="{{ bar.severity }}" style="width: {{ bar.share }}%"></span>{% endfor %}
-    </div>
-    <div class="legend">
-      <span><b>{{ summary.counts.error }}</b> errors</span>
-      <span><b>{{ summary.counts.warning }}</b> warnings</span>
-      <span><b>{{ summary.counts.info }}</b> info</span>
-    </div>
-  </div>
-  {% if summary.needs_look %}<a class="button primary big" href="/files/" data-act="open-files" title="The first note in the course">Open Files <span class="key">f</span></a>{% endif %}
-</section>
-
-{% if wins %}
-<section>
-  <h2 class="section-title">Quick wins</h2>
-  <div class="wins">
-    {% for win in wins %}
-    <div class="card win">
-      <h3>{{ win.check.fixable|length }} fix{{ win.check.fixable|length|pluralize:"es" }} ready: {{ win.check.title }}</h3>
-      <div class="example" title="{{ win.example.message }}"><span class="del-text">{{ win.example.fix.before }}</span> → {% if win.example.fix.after %}<span class="ins-text">{{ win.example.fix.after }}</span>{% else %}<span class="muted">(line removed)</span>{% endif %}</div>
-      <div class="actions tight">
-        <a class="button primary" href="{{ win.href }}">See them on their pages</a>
-        <button type="button" class="quiet" hx-post="{% url 'act-fix-check' %}" hx-vals='{"check": "{{ win.check.id }}"}' hx-swap="none"
-                hx-confirm="Fix all {{ win.check.fixable|length }} {{ win.check.title|lower }} findings? Each can be undone from its FIXED row, and git keeps your history.">Fix all {{ win.check.fixable|length }}</button>
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
-
-{% if checks %}
-<section>
-  <h2 class="section-title">By check</h2>
-  <div class="checks">
-    {% for item in checks %}
-    <a class="card check-card" href="{{ item.href }}" title="Open the page with the most of these">
-      <span class="muted">{{ item.check.title }}</span>
-      <span class="count">{{ item.check.total }}</span>
-      <span class="stack" aria-hidden="true">{% for bar in item.bars %}<span class="{{ bar.severity }}" style="width: {{ bar.share }}%"></span>{% endfor %}</span>
-      <span class="muted small">{% if item.errors %}{{ item.errors }} error{{ item.errors|pluralize }} · {% endif %}{% if item.check.fixable %}{{ item.check.fixable|length }} can be fixed{% else %}needs judgement{% endif %}</span>
-    </a>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
-
-<div class="two">
-  <section>
     <h2 class="section-title">Pages with the most to fix</h2>
-    <div class="card page-list">
+    <div class="page-list">
       {% for item in pages %}
-      <a class="page-row" href="/files/?page={{ item.page.path|urlencode }}">
+      <a class="page-row" href="{{ item.href }}">
         <span><span class="name">{{ item.name }}</span><span class="where">{{ item.folder }}</span></span>
         <span class="stack" aria-hidden="true">{% for bar in item.bars %}<span class="{{ bar.severity }}" style="width: {{ bar.share }}%"></span>{% endfor %}</span>
         <span class="muted small">{{ item.total }}</span>
       </a>
-      {% empty %}
-      <p class="muted pad">No page has errors or warnings left.</p>
       {% endfor %}
     </div>
-  </section>
-  <section>
-    <h2 class="section-title">How readers meet the course</h2>
-    <div class="card future">
-      <h3>Coming next: simulated students</h3>
-      <p class="muted">Fledgling students work through the labs in order and leave notes where they got stuck: missing setup steps, unclear wording, links that lead nowhere. Their notes will appear here, and in the margins of each page.</p>
-      <div><a class="button" href="/files/">See the pages</a></div>
-    </div>
-  </section>
-</div>
+  </div>
+  {% endif %}
+</section>
+{% include "web/_home_courses.html" %}

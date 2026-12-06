@@ -600,29 +600,21 @@ button.quiet:hover, .button.quiet:hover { background: var(--surface-2); color: v
 /* Home */
 
 .home { margin: 0 auto; padding: 32px 32px 64px; display: grid; gap: 28px; }
-.hero { padding: 26px 32px; display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
-.hero h1 { font-size: 1.7rem; margin: 0 0 4px; letter-spacing: -0.01em; }
-.hero p { margin: 0; }
-.legend { display: flex; gap: 18px; margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
 .legend b { color: var(--text); }
-.wins { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
-.win { padding: 18px 20px; display: grid; gap: 12px; }
-.win h3 { margin: 0; font-size: 1rem; }
-.win .example {
-  font-family: var(--mono);
-  font-size: 0.8rem;
-  background: var(--surface-2);
-  border-radius: 8px;
-  padding: 8px 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.check-card { padding: 16px 18px; text-decoration: none; color: inherit; display: grid; gap: 10px; transition: transform 0.12s; }
-.check-card:hover { transform: translateY(-2px); border-color: var(--accent); }
-.check-card .count { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
-.two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 28px; }
+/* The open course: its counts, then the pages with the most to fix. */
+.course-hero { padding: 26px 30px; display: grid; gap: 14px; }
+.course-hero-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.course-hero h1 { font-size: 1.7rem; margin: 0; letter-spacing: -0.01em; }
+.course-hero .stack.big { margin-top: 4px; }
+.course-hero .legend { margin-top: 0; }
+.course-hero .section-title { margin: 8px 0 4px; }
+/* The other courses on the list: a card each, opening it. */
+.course-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 12px; }
+.course-card { padding: 14px 16px; display: grid; gap: 10px; text-decoration: none; color: inherit; }
+.course-card:hover { border-color: var(--accent); }
+.course-card-head { display: flex; align-items: baseline; gap: 10px; font-size: 1.02rem; }
+.course-card .legend { margin-top: 0; font-size: 0.82rem; }
 .page-list { padding: 6px; }
 .page-row {
   display: grid;
@@ -638,8 +630,6 @@ button.quiet:hover, .button.quiet:hover { background: var(--surface-2); color: v
 .page-row .name { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-row .where { display: block; font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-row > .small { text-align: right; }
-.future { padding: 22px; border-style: dashed; box-shadow: none; display: grid; gap: 10px; }
-.future h3, .future p { margin: 0; }
 
 /* A fix's change, marked in its line; the setup page's choices */
 
@@ -923,7 +913,6 @@ body.resizing-tree { cursor: col-resize; user-select: none; }
 .notes-only > p { grid-column: 1 / -1; margin: 0; }
 
 @media (max-width: 1100px) {
-  .two { grid-template-columns: 1fr; }
   .block-row { grid-template-columns: 1fr; }
 }
 

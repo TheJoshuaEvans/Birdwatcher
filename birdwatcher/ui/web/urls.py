@@ -13,12 +13,12 @@ from birdwatcher.ui.web.site import BROWSER_RELOAD_APP
 urlpatterns = [
     path("", workspace.home, name="home"),
     path("home/part/", workspace.home_part, name="home-part"),
+    path("home/courses/", workspace.home_courses, name="home-courses"),
     path("files/", workspace.files, name="files"),
     path("files/reader/", workspace.reader, name="reader"),
     path("files/courses/", workspace.other_courses, name="other-courses"),
     path("files/tree/", workspace.course_tree, name="course-tree"),
     path("course-file/<path:path>", workspace.course_file, name="course-file"),
-    path("act/fix-check/", workspace.act_fix_check, name="act-fix-check"),
     path("status/", actions.status, name="status"),
     path("act/fix/", actions.act_fix, name="act-fix"),
     path("act/fix-alike/", actions.act_fix_alike, name="act-fix-alike"),

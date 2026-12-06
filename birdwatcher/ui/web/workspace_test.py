@@ -8,6 +8,7 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 
 import re
 import sys
+from urllib.parse import quote, unquote
 
 import pytest
 
@@ -28,29 +29,7 @@ from birdwatcher.session.watch_test import FakeCourse
 from birdwatcher.ui.web.actions_test import NOTE, course_page, key, triggers
 from birdwatcher.ui.web.views_test import html, settled, text, web
 
-STRAY = [
-    Finding(
-        "links",
-        Severity.WARNING,
-        "docs/A.md",
-        n,
-        f"Stray {n}.",
-        Fix(n, ["one", "two", "the broken line", "four"][n - 1], ""),
-    )
-    for n in (1, 2, 4)
-]
-
-
 # Home
-
-
-def test_home_says_what_needs_a_look(tmp_path):
-    client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND, NOTE])
-    page = client.get("/")
-    shown = text(page)
-    assert "2 findings need a look" in shown
-    assert LINKS_TITLE in shown
-    assert "docs/A.md" in html(page) or "A.md" in shown  # the worst page
 
 
 def home_links(client):
@@ -58,36 +37,53 @@ def home_links(client):
     return re.findall(r'href="([^"]+)"', html(client.get("/home/part/")))
 
 
-def test_home_cards_open_pages_where_their_findings_are(tmp_path):
+def test_home_shows_the_open_course_with_its_counts_and_pages(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND, NOTE])
+    shown = text(client.get("/"))
+    assert "course" in shown  # the open course, by name
+    assert "1 error" in shown and "1 warning" in shown and "1 info" in shown
+    assert "1 with a fix ready" in shown  # BROKEN's
     links = home_links(client)
-    assert "/files/?page=docs%2FA.md&amp;line=3" in links  # the links check
-    assert "/files/" in links  # the main button: the first note in the course
-    assert not [link for link in links if link.startswith("/review/")]
+    assert "/files/" in links  # Open in Files: the first note in the course
+    assert "/files/?page=docs%2FA.md" in links  # the page with the most to fix
+    assert "/files/?page=docs%2FB.md" in links
 
 
-def test_quick_wins_open_pages_at_their_first_fix(tmp_path):
-    client, _, _, _ = course_page(tmp_path, STRAY)
-    assert "/files/?page=docs%2FA.md&amp;line=1" in home_links(client)
+def test_home_shows_at_most_five_pages_to_fix(tmp_path):
+    many = [
+        Finding("links", Severity.ERROR, f"docs/P{n}.md", 1, f"Problem {n}.")
+        for n in range(7)
+    ]
+    client, _, _, _ = course_page(tmp_path, many)
+    pages = [link for link in home_links(client) if link.startswith("/files/?page=")]
+    assert len(pages) == 5
 
 
-def test_a_check_with_only_hidden_findings_opens_pages_showing_them(tmp_path):
-    style = Finding("style", Severity.INFO, "docs/B.md", 1, "Style note.")
-    client, _, _, _ = course_page(tmp_path, [BROKEN, style])
-    [link] = [link for link in home_links(client) if "docs%2FB.md" in link]
-    assert "sev=info" in link and "line=1" in link
-
-
-def test_home_offers_quick_wins_that_fix_a_whole_check(tmp_path):
-    client, state, _, checks = course_page(tmp_path, STRAY)
-    page = client.get("/")
-    assert "3 fixes ready" in text(page)
-    checks.links = []
-    response = client.post("/act/fix-check/", {"check": "links"})
-    assert "Fixed 3 of 3" in text(response)
-    assert "findings-changed" in triggers(response)
+def test_home_shows_the_other_courses_with_their_counts(tmp_path):
+    client, state, _, other = with_other_course(tmp_path)
+    part = html(client.get("/home/part/"))
+    card = part[part.index(f'href="/?course={quote(str(other))}"') :]
+    card = card[: card.index("</a>")]
+    assert "other" in text_of(card) and "1 warning" in text_of(card)
     settled(state)
-    assert "All quiet" in text(client.get("/"))
+
+
+def test_choosing_another_course_on_home_opens_it(tmp_path):
+    client, state, _, other = with_other_course(tmp_path)
+    response = client.get("/", {"course": str(other)})
+    assert response.status_code == 302 and response.url == "/"  # Home, plainly
+    assert state.session.course_dir == other
+    settled(state)
+
+
+def test_the_home_courses_part_is_sent_again_only_when_it_changed(tmp_path):
+    client, state, _, other = with_other_course(tmp_path)
+    version = state.other_courses_version()
+    part = client.get("/home/courses/", {"v": version})
+    assert part.status_code == 200
+    assert str(other) in unquote(html(part))
+    assert "every 1s" not in html(part)  # nothing is being checked: no polling
+    settled(state)
 
 
 def test_home_with_nothing_left_is_quiet(tmp_path):

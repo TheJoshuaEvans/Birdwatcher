@@ -1,45 +1,40 @@
 """
-The web app's main views: Home (what is left, quick wins, by check, the
-worst pages) and Files (the course's Markdown pages rendered as readers see
-them, its other files with findings as source, each note beside its block,
-and the other courses on the list). They act through the actions (/act/...,
-ui/web/actions.py), which ask the page to fetch its parts again (the
-findings-changed event).
+The web app's main views: Home (the open course's counts and the pages with
+the most to fix, and the other courses on the list) and Files (the course's
+Markdown pages rendered as readers see them, its other files with findings
+as source, each note beside its block, and the other courses on the list).
+They act through the actions (/act/..., ui/web/actions.py), which ask the
+page to fetch its parts again (the findings-changed event).
 
-Addresses: / and /home/part/; /files/ and /files/reader/ (page= a file or
-folder of the course, line= a line to show, course= a course on the list to
-open first); /files/tree/ and /files/courses/ (the tree's parts, fetched
-again); /course-file/PATH (the course's images); /act/fix-check/ (POST,
-check=) fixes a check's fixable findings.
+Addresses: / (course= a course on the list to open) and /home/part/;
+/home/courses/ (Home's other courses, fetched again while they are checked);
+/files/ and /files/reader/ (page= a file or folder of the course, line= a
+line to show, course= a course on the list to open first); /files/tree/ and
+/files/courses/ (the tree's parts, fetched again); /course-file/PATH (the
+course's images).
 
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
-from collections import Counter
 from http import HTTPStatus
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlencode
 
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_POST
 
 from birdwatcher.checks.spelling import word_of
 from birdwatcher.checks.spelling_triage import KEEP
 from birdwatcher.core.ai import AiError
-from birdwatcher.core.config import DEFAULT_SHOWN_SEVERITIES
 from birdwatcher.core.course import published_page_url
 from birdwatcher.core.findings import Severity
 from birdwatcher.core.ignores import covering
 from birdwatcher.session.app import Choice
-from birdwatcher.session.course import ERROR, WARNING, Notice
 from birdwatcher.session.pages import course_pages, page_blocks, source_blocks
 from birdwatcher.session.rows import FIXED, IGNORED, OPEN
 from birdwatcher.session.view import overview, problem_span
 from birdwatcher.ui.web.actions import (
-    FILTERS_MARK,
     SEVERITY_NAMES,
-    answer,
     filter_query,
     filters_from,
 )
@@ -56,6 +51,7 @@ from birdwatcher.ui.web.site import app_state
 # a block or page takes the tone of its most pressing note.
 TONES = ("error", "warning", "info", FIXED, IGNORED)
 OPEN_DEPTH = 2  # folder levels of the files tree open at first
+HOME_PAGES = 5  # the open course's pages with the most to fix that Home shows
 # The files tree's width as last dragged (app.js sets the cookie), in pixels.
 TREE_WIDTH_COOKIE = "tree_width"
 TREE_WIDTHS = range(180, 1201)
@@ -160,85 +156,68 @@ def finding_item(state, row, cache=None):
 # Home
 
 
-def _pages_for_check(rows, check_id, shown, fixable_only=False):
-    """
-    Where Files shows a check's open findings best: the page with the most
-    of them (those the shown severities show, when there are any), at the
-    first. A check whose findings are all hidden turns their severity on.
-    """
-    found = [
-        row.finding
-        for row in rows
-        if row.finding.check == check_id and (row.finding.fix or not fixable_only)
-    ]
-    visible = [finding for finding in found if finding.severity in shown]
-    chosen = visible or found
-    if not chosen:
-        return "/files/"
-    per_page = Counter(finding.path for finding in chosen)
-    page = min(per_page, key=lambda path: (-per_page[path], path))
-    lines = [f.line for f in chosen if f.path == page and f.line is not None]
-    values = [("page", page)] + ([("line", min(lines))] if lines else [])
-    if not visible:
-        wanted = shown | {finding.severity for finding in chosen}
-        values = [
-            (FILTERS_MARK, "1"),
-            *[("sev", level.value) for level in Severity if level in wanted],
-            ("fixed", "1"),  # as Files shows them unless told otherwise
-            *values,
-        ]
-    return "/files/?" + urlencode(values)
-
-
-def _home_context(state):
+def _home_context(state, refresh=True):
+    """Home: the open course (its counts and the pages with the most to fix)
+    and the other courses on the list (see _home_courses_context)."""
     summary = overview(state.session)
-    open_rows = [row for row in state.session.rows() if row.is_open]
-    shown = state.config.shown_severities if state.config else DEFAULT_SHOWN_SEVERITIES
-    counts = summary.counts
-    total = sum(counts.values()) or 1
+    pages = summary.pages[:HOME_PAGES]
+    most = max((page.errors + page.warnings for page in pages), default=1)
     return {
+        "course_name": state.session.course_dir.name or str(state.session.course_dir),
         "summary": summary,
-        "bars": [
-            {
-                "severity": severity.value,
-                "count": counts[severity],
-                "share": 100 * counts[severity] / total,
-            }
-            for severity in Severity
-        ],
-        "checks": [
-            {
-                "check": check,
-                "bars": _bars(check.counts),
-                "errors": check.counts[Severity.ERROR],
-                "href": _pages_for_check(open_rows, check.id, shown),
-            }
-            for check in summary.checks
-        ],
-        "wins": [
-            {
-                "check": check,
-                "example": check.fixable[0],
-                "href": _pages_for_check(open_rows, check.id, shown, True),
-            }
-            for check in summary.quick_wins
-        ],
+        "bars": _bars(summary.counts),
+        "fixable": sum(len(check.fixable) for check in summary.checks),
         "pages": [
             {
-                "page": page,
+                "href": "/files/?" + urlencode({"page": page.path}),
                 "name": Path(page.path).name,
-                "folder": str(Path(page.path).parent.as_posix()),
-                "bars": _bars(
+                "folder": PurePosixPath(page.path).parent.as_posix(),
+                # Bars as long as the page's share of the worst page's count.
+                "bars": [
                     {
-                        Severity.ERROR: page.errors,
-                        Severity.WARNING: page.warnings,
-                        Severity.INFO: 0,
-                    }
-                ),
+                        "severity": Severity.ERROR.value,
+                        "share": 100 * page.errors / most,
+                    },
+                    {
+                        "severity": Severity.WARNING.value,
+                        "share": 100 * page.warnings / most,
+                    },
+                ],
                 "total": page.errors + page.warnings,
             }
-            for page in summary.pages
+            for page in pages
         ],
+        **_home_courses_context(state, refresh),
+    }
+
+
+def _home_courses_context(state, refresh=True):
+    """Home's cards for the other courses on the list: each one's open
+    findings by severity (ignored ones left out), or why it has none yet
+    (still being checked, or a problem with its folder). `refresh` has them
+    checked again where their files changed (AppState.other_courses)."""
+    cards = []
+    for other in state.other_courses(refresh):
+        card = {
+            "name": other.name,
+            "path": str(other.course_dir),
+            "demo": other.demo,
+            "problem": other.problem,
+            "pending": other.snapshot is None and other.problem is None,
+        }
+        if other.snapshot is not None:
+            counts = dict.fromkeys(Severity, 0)
+            for item in other.snapshot.findings:
+                if item.ignore is None:
+                    counts[item.finding.severity] += 1
+            card.update(
+                counts={s.value: n for s, n in counts.items()}, bars=_bars(counts)
+            )
+        cards.append(card)
+    return {
+        "others": cards,
+        "others_busy": state.other_courses_busy(),
+        "others_version": state.other_courses_version(),
     }
 
 
@@ -251,8 +230,12 @@ def _bars(counts):
 
 
 def home(request):
-    """Home: what is left to do in the course."""
+    """Home: the open course and the other courses on the list; course=
+    (a folder on the list) opens that course, then shows Home plainly."""
     state = app_state()
+    if request.GET.get("course"):
+        _open_listed_course(state, request.GET["course"])
+        return redirect("home")
     if state.session is None:
         return _no_course()
     context = _home_context(state)
@@ -268,22 +251,21 @@ def home_part(request):
     return render(request, "web/_home.html", _home_context(state))
 
 
-@require_POST
-def act_fix_check(request):
-    """Fix every fixable open finding of a check (check=)."""
+def home_courses(request):
+    """
+    Home's other courses (polled while they are being checked): no content
+    (204) while they are still being checked and nothing changed since
+    version `v`; otherwise their cards.
+    """
     state = app_state()
-    check_id = request.POST.get("check", "")
-    check = next((c for c in overview(state.session).checks if c.id == check_id), None)
-    if check is None or not check.fixable:
-        return answer(
-            request, [Notice("There is nothing in that check to fix now.", ERROR)]
-        )
-    report = state.session.fix_all([f.id for f in check.fixable])
-    text = f"Fixed {report.fixed} of {report.total}."
-    if report.failures:
-        text += f" {len(report.failures)} could not be fixed (their lines changed)."
-    notice = Notice(text, WARNING if report.failures else "info")
-    return answer(request, [notice], started=True)
+    if state.session is None:
+        return _no_course()
+    version = request.GET.get("v", "")
+    if state.other_courses_busy() and version == str(state.other_courses_version()):
+        return HttpResponse(status=HTTPStatus.NO_CONTENT)
+    # Polling only reads: showing Home is what has the courses checked.
+    context = _home_courses_context(state, refresh=False)
+    return render(request, "web/_home_courses.html", context)
 
 
 # Files

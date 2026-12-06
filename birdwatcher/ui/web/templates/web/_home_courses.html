@@ -1,0 +1,24 @@
+<section class="home-courses" id="home-courses"{% if others_busy %} hx-get="{% url 'home-courses' %}?v={{ others_version }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  {% if others %}
+  <h2 class="section-title">Other courses</h2>
+  <div class="course-cards">
+    {% for course in others %}
+    <a class="card course-card" href="/?course={{ course.path|urlencode }}" title="Open {{ course.name }}">
+      <span class="course-card-head"><b>{{ course.name }}</b>{% if course.demo %}<span class="demo-tag">DEMO</span>{% endif %}<span class="push muted small">Open</span></span>
+      {% if course.problem %}
+      <span class="muted small">{{ course.problem }}</span>
+      {% elif course.pending %}
+      <span class="muted small">Checking…</span>
+      {% else %}
+      <span class="stack" role="img" aria-label="{{ course.counts.error }} errors, {{ course.counts.warning }} warnings, {{ course.counts.info }} info">{% for bar in course.bars %}<span class="{{ bar.severity }}" style="width: {{ bar.share }}%"></span>{% endfor %}</span>
+      <span class="legend">
+        <span><b>{{ course.counts.error }}</b> error{{ course.counts.error|pluralize }}</span>
+        <span><b>{{ course.counts.warning }}</b> warning{{ course.counts.warning|pluralize }}</span>
+        <span><b>{{ course.counts.info }}</b> info</span>
+      </span>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>

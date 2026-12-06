@@ -51,7 +51,7 @@ Under **Your data**, **Delete the log** deletes the activity log, and **Reset se
 
 ### Home
 
-What is left to do in the course: how many findings need a look, **quick wins** (the checks with the most suggested fixes ready, at least three, each with **Fix all**, after a confirmation), the findings by check, and the pages with the most to fix. Each opens in Files, where the findings are; **Open Files** (`f`) starts at the course's first note, in the tree's order: where stepping through the notes begins.
+Every course on the list at a glance. The open course comes first: its errors, warnings and info, how many findings have a fix ready, and the five pages with the most to fix, each opening in Files; **Open in Files** (`f`) starts at the course's first note, in the tree's order: where stepping through the notes begins. Below it, a card for each other course shows its own counts (or that it is still being checked); choosing one opens that course.
 
 ### Files
 
