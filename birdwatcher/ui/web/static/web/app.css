@@ -712,7 +712,9 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
 .tree .course-problem { padding: 2px 12px 6px 26px; margin: 0; }
 
 .reader-wrap { position: relative; min-height: 0; min-width: 0; display: flex; }
-.reader { overflow: auto; min-height: 0; flex: 1; }
+.reader { overflow: auto; min-height: 0; flex: 1; scrollbar-width: none; }
+/* The minimap is the reader's scrollbar; the native one would sit under it. */
+.reader::-webkit-scrollbar { display: none; }
 
 /* The minimap: each note's block as a tick, the visible part as a box. */
 .minimap {
@@ -725,7 +727,9 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
   border-left: 1px solid var(--border);
   cursor: pointer;
   z-index: 3;
+  touch-action: none;
 }
+.minimap.dragging { cursor: grabbing; }
 .minimap .tick {
   position: absolute;
   left: 3px;
@@ -742,6 +746,7 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
   border-block: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
   pointer-events: none;
 }
+.minimap:hover .minimap-view, .minimap.dragging .minimap-view { background: color-mix(in srgb, var(--text) 18%, transparent); }
 
 .note-nav {
   position: absolute;

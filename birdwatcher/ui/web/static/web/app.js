@@ -286,17 +286,41 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("click", (event) => {
   const nav = event.target.closest("[data-nav]");
-  if (nav) {
-    stepNote(nav.dataset.nav === "next" ? 1 : -1);
-    return;
-  }
-  const map = event.target.closest("#minimap");
-  if (map) {
-    const reader = document.getElementById("reader");
-    const share = (event.clientY - map.getBoundingClientRect().top) / map.clientHeight;
-    reader.scrollTop = share * reader.scrollHeight - reader.clientHeight / 2;
-  }
+  if (nav) stepNote(nav.dataset.nav === "next" ? 1 : -1);
 });
+
+// The minimap is the reader's scrollbar (it covers the native one): drag its
+// view box to scroll; press elsewhere on it to jump there and keep dragging.
+let mapDrag = null; // {startY, startTop, scale} while the pointer is down
+
+document.addEventListener("pointerdown", (event) => {
+  const map = event.target.closest("#minimap");
+  const reader = document.getElementById("reader");
+  if (!map || !reader || event.button !== 0) return;
+  const box = map.getBoundingClientRect();
+  const view = map.querySelector(".minimap-view").getBoundingClientRect();
+  const scale = reader.scrollHeight / box.height;
+  if (event.clientY < view.top || event.clientY > view.bottom) {
+    reader.scrollTop = (event.clientY - box.top) * scale - reader.clientHeight / 2;
+  }
+  mapDrag = { startY: event.clientY, startTop: reader.scrollTop, scale };
+  map.setPointerCapture(event.pointerId);
+  map.classList.add("dragging");
+  event.preventDefault(); // no text selection while dragging
+});
+
+document.addEventListener("pointermove", (event) => {
+  if (!mapDrag) return;
+  const reader = document.getElementById("reader");
+  reader.scrollTop = mapDrag.startTop + (event.clientY - mapDrag.startY) * mapDrag.scale;
+});
+
+function endMapDrag() {
+  mapDrag = null;
+  document.getElementById("minimap")?.classList.remove("dragging");
+}
+document.addEventListener("pointerup", endMapDrag);
+document.addEventListener("pointercancel", endMapDrag);
 
 document.addEventListener("scroll", (event) => {
   if (event.target.id === "reader") followReader();
