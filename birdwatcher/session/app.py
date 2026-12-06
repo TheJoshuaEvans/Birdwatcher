@@ -33,6 +33,7 @@ from birdwatcher.core.config import (
     load_config,
     save_config,
     with_course,
+    without_course,
 )
 from birdwatcher.core.course import check_course, course_problem
 from birdwatcher.core.demo import DemoError
@@ -228,6 +229,28 @@ class AppState:
                 return problem
             self._open(self.config.course_dir)
             return None
+
+    def remove_course(self, course_dir):
+        """
+        Take a course off the saved course list (core.config.without_course);
+        its folder and records are left as they are.
+
+        Args:
+            course_dir (Path): The course folder.
+
+        Returns:
+            str | None: Why it was not taken off (it is the open course), or
+                None.
+        """
+        with self._lock:
+            if self.config is None:
+                return None
+            if _same(course_dir, self.config.course_dir):
+                return "The open course stays on the list: open another one first."
+            self.config = without_course(self.config, course_dir)
+            save_config(self.config_path, self.config)
+        _log.info("course taken off the list: %s", course_dir, extra=activity(SETTINGS))
+        return None
 
     def choose(self, choice):
         """

@@ -76,7 +76,7 @@ def test_the_first_setup_page_asks_for_a_course_and_offers_the_demo(tmp_path):
     client, _, _ = web(tmp_path)
     page = client.get("/setup/")
     assert page.status_code == 200
-    assert "Recent courses" not in text(page)
+    assert "Your courses" not in text(page)
     assert "Try the demo" in text(page)
     assert "Refresh the demo" not in text(page)  # nothing downloaded yet
 
@@ -145,13 +145,29 @@ def test_recent_courses_are_listed_with_the_demo_named_as_such(tmp_path):
     )
     state.start()
     page = client.get("/setup/")
-    assert "Recent courses" in text(page)
+    assert "Your courses" in text(page)
     assert str(course) in text(page)
     assert "DEMO" in text(page)
     assert str(demo.folder) not in text(page)  # not its cache path
     response = client.post("/setup/", save_form(course, action="recent:1"))
     assert response.url == "/"
     assert state.is_demo(load_config(state.config_path).course_dir)
+    settled(state)
+
+
+def test_a_course_can_be_taken_off_the_list_on_the_setup_page(tmp_path):
+    course = make_course(tmp_path / "course")
+    other = make_course(tmp_path / "other")
+    client, state, _ = web(tmp_path)
+    save_config(state.config_path, Config(course_dir=course, recent=(course, other)))
+    state.start()
+    page = html(client.get("/setup/"))
+    assert 'value="remove:1"' in page
+    assert 'value="remove:0"' not in page  # the open course stays
+    response = client.post("/setup/", save_form(course, action="remove:1"))
+    assert response.status_code == 200
+    assert str(other) not in text(response)
+    assert load_config(state.config_path).recent == (course,)
     settled(state)
 
 

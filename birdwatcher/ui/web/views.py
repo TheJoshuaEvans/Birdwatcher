@@ -24,7 +24,8 @@ THEME_CHOICES = (
     ("light", "Light"),
     ("dark", "Dark"),
 )
-RECENT_ACTION = "recent:"  # the recent list's buttons: recent:INDEX
+RECENT_ACTION = "recent:"  # the course list's buttons: recent:INDEX
+REMOVE_ACTION = "remove:"  # and their Remove buttons: remove:INDEX
 DEMO_ACTION, REFRESH_DEMO_ACTION = "demo", "refresh_demo"
 _DEFAULTS = Config(course_dir=Path())
 
@@ -41,7 +42,8 @@ def setup(request):
     """
     The setup page. GET shows it, filled in with the saved settings. POST
     (its form) acts on `action`: "save" saves the settings with the typed
-    course folder; "recent:N" with the Nth recent course; "demo" and
+    course folder; "recent:N" with the Nth course of the course list;
+    "remove:N" takes that course off the list (the page shows again); "demo" and
     "refresh_demo" open the demo (downloading it first when needed). A saved
     course goes to the findings; a folder that cannot be used is explained on
     the page, with what was typed kept.
@@ -58,8 +60,14 @@ def setup(request):
         if status.busy or status.problem:
             return _setup_page(request, state, choice=choice)
         return redirect("home")
+    recent = state.config.recent if state.config else ()
+    if action.startswith(REMOVE_ACTION):
+        index = action.removeprefix(REMOVE_ACTION)
+        problem = None
+        if index.isdigit() and int(index) < len(recent):
+            problem = state.remove_course(recent[int(index)])
+        return _setup_page(request, state, choice=choice, problem=problem)
     if action.startswith(RECENT_ACTION):
-        recent = state.config.recent if state.config else ()
         index = action.removeprefix(RECENT_ACTION)
         if index.isdigit() and int(index) < len(recent):
             choice = Choice(recent[int(index)], *_settings_of(choice))
@@ -122,6 +130,8 @@ def _setup_page(request, state, choice=None, problem=None):
                 "name": folder.name or str(folder),
                 "path": str(folder),
                 "demo": state.is_demo(folder),
+                "open": state.config is not None
+                and Path(folder).resolve() == Path(state.config.course_dir).resolve(),
             }
             for index, folder in enumerate(recent)
         ],

@@ -209,6 +209,19 @@ def test_choosing_the_same_course_keeps_its_findings_and_another_replaces_them(
 # The demo
 
 
+def test_a_course_can_be_taken_off_the_list_but_not_the_open_one(tmp_path):
+    first = make_course(tmp_path / "first")
+    second = make_course(tmp_path / "second")
+    state, _ = make_state(tmp_path)
+    state.choose(Choice(first))
+    state.choose(Choice(second))
+    assert state.remove_course(first) is None
+    assert load_config(state.config_path).recent == (second,)
+    assert "open" in state.remove_course(second)  # why not
+    assert load_config(state.config_path).recent == (second,)
+    settled(state)
+
+
 def test_trying_the_demo_downloads_it_and_saves_it_with_the_pages_settings(
     tmp_path,
 ):

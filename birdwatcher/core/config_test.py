@@ -14,13 +14,13 @@ from birdwatcher.core.ai import CUSTOM, GEMINI, OPENROUTER
 from birdwatcher.core.config import (
     DEFAULT_EDITOR,
     DEFAULT_SHOWN_SEVERITIES,
-    RECENT_LIMIT,
     THEME_AUTO,
     Config,
     default_config_path,
     load_config,
     save_config,
     with_course,
+    without_course,
 )
 from birdwatcher.core.findings import Severity
 
@@ -98,12 +98,20 @@ def test_the_same_folder_spelled_differently_is_listed_once(tmp_path, monkeypatc
     assert with_course(config, Path("course")).recent == (Path("course"),)
 
 
-def test_the_recent_list_keeps_only_the_latest(tmp_path):
+def test_the_course_list_keeps_every_course_chosen(tmp_path):
     config = Config(course_dir=tmp_path)
-    for number in range(RECENT_LIMIT + 2):
+    for number in range(12):
         config = with_course(config, tmp_path / str(number))
-    assert len(config.recent) == RECENT_LIMIT
-    assert config.recent[0] == tmp_path / str(RECENT_LIMIT + 1)
+    assert config.recent == tuple(tmp_path / str(n) for n in reversed(range(12)))
+
+
+def test_a_course_can_be_taken_off_the_list(tmp_path, monkeypatch):
+    (tmp_path / "b").mkdir()
+    monkeypatch.chdir(tmp_path)
+    a, b = tmp_path / "a", tmp_path / "b"
+    config = Config(course_dir=a, recent=(a, b))
+    assert without_course(config, Path("b")).recent == (a,)  # however spelled
+    assert without_course(config, a) == config  # never the open course
 
 
 def test_choosing_a_course_keeps_the_editor(tmp_path):

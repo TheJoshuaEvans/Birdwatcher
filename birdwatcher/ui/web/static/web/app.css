@@ -396,6 +396,9 @@ select, textarea {
 .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 
 .recent { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.recent li { display: flex; gap: 6px; align-items: stretch; }
+.recent .recent-course { flex: 1; min-width: 0; }
+.remove-course { flex: none; }
 
 .recent-course {
   width: 100%;

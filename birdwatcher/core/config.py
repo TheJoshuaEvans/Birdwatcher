@@ -26,7 +26,6 @@ THEME_AUTO = "auto"  # follow the system's light or dark mode
 SHOWN_SEVERITIES_KEY = "shown_severities"
 # Which severities the findings list shows until the user chooses
 DEFAULT_SHOWN_SEVERITIES = frozenset({Severity.ERROR, Severity.WARNING})
-RECENT_LIMIT = 5  # course folders remembered for quick switching
 
 
 @dataclass(frozen=True)
@@ -38,7 +37,8 @@ class Config:
         course_dir (Path): The local clone of the course repository to check.
         editor (str): Which editor opens files (an id the user interface
             understands, such as "vscode").
-        recent (tuple[Path, ...]): Course folders used lately, most recent
+        recent (tuple[Path, ...]): The course list: every course folder chosen
+            (and not taken off with without_course), most recently used
             first.
         theme (str): "light" or "dark", or THEME_AUTO to follow the
             system's light or dark mode (the web app treats any other name
@@ -74,12 +74,33 @@ def with_course(config, course_dir):
     Returns:
         Config: The same settings with course_dir set and the folder first in
             the recent list; the list holds no folder twice (the same folder
-            spelled differently counts once) and at most RECENT_LIMIT.
+            spelled differently counts once).
     """
     chosen = Path(course_dir).resolve()
     others = [path for path in config.recent if Path(path).resolve() != chosen]
-    recent = (Path(course_dir), *others)[:RECENT_LIMIT]
-    return replace(config, course_dir=Path(course_dir), recent=recent)
+    return replace(
+        config, course_dir=Path(course_dir), recent=(Path(course_dir), *others)
+    )
+
+
+def without_course(config, course_dir):
+    """
+    The settings with a course taken off the course list (`recent`); the open
+    course (course_dir) is never taken off.
+
+    Args:
+        config (Config): The current settings.
+        course_dir (Path): The course folder (the same folder spelled
+            differently counts as it).
+
+    Returns:
+        Config: The settings without it on the list.
+    """
+    gone = Path(course_dir).resolve()
+    if gone == Path(config.course_dir).resolve():
+        return config
+    kept = tuple(path for path in config.recent if Path(path).resolve() != gone)
+    return replace(config, recent=kept)
 
 
 def default_config_path():

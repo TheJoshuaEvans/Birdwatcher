@@ -14,7 +14,7 @@
       <p class="lead">Birdwatcher checks a local copy of a course's materials: a folder with a <code>docs</code> site, or a course published from its top folder.</p>
 
       {% if recent %}
-      <h2>Recent courses</h2>
+      <h2>Your courses</h2>
       <ul class="recent">
         {% for course in recent %}
         <li>
@@ -27,6 +27,7 @@
             <span class="recent-path">{{ course.path }}</span>
             {% endif %}
           </button>
+          {% if not course.open %}<button type="submit" name="action" value="remove:{{ course.index }}" class="quiet small remove-course" title="Take {{ course.name }} off the list (its folder stays as it is)">Remove</button>{% endif %}
         </li>
         {% endfor %}
       </ul>
