@@ -32,6 +32,9 @@ from birdwatcher.session.view import (
     Filters,
     build_view,
     matches_search,
+    overview,
+    problem_span,
+    review_queue,
     summarize,
 )
 
@@ -147,6 +150,71 @@ def test_a_branch_summary_lists_what_the_ai_could_be_asked(tmp_path):
     assert summary.askable == ()
     assert (summary.typos, summary.keeps) == (0, 1)
     assert summary.by_check == ()  # one check only
+
+
+# The overview, the review queue and problem spans
+
+
+def test_the_overview_counts_what_is_left_and_finds_quick_wins(tmp_path):
+    fixes = [
+        Finding(
+            "labels",
+            Severity.WARNING,
+            f"docs/L{n}.md",
+            n,
+            f"Stray {n}.",
+            Fix(n, "Python", ""),
+        )
+        for n in range(1, 5)
+    ]
+    session, _ = view_of(tmp_path, [BROKEN, SECOND, NOTE, *fixes])
+    session.ignore(SECOND.id)
+    summary = overview(session)
+    assert summary.counts == {Severity.ERROR: 1, Severity.WARNING: 4, Severity.INFO: 1}
+    assert summary.needs_look == 5
+    assert summary.handled == 1
+    assert [check.id for check in summary.checks] == ["links", "labels"]  # errors first
+    [win] = summary.quick_wins
+    assert (win.id, len(win.fixable)) == ("labels", 4)
+    assert summary.pages[0].path == "docs/A.md"  # the error outweighs a warning
+    assert all(page.errors + page.warnings for page in summary.pages)
+
+
+def test_the_review_queue_puts_errors_first_and_leaves_info_aside(tmp_path):
+    session, _ = view_of(tmp_path, [SECOND, NOTE, BROKEN])
+    assert [row.finding for row in review_queue(session)] == [BROKEN, SECOND]
+    scoped = review_queue(session, check="links")
+    assert [row.finding for row in scoped] == [BROKEN, SECOND, NOTE]  # every severity
+    assert [row.finding for row in review_queue(session, fixable_only=True)] == [BROKEN]
+
+
+def test_the_review_queue_holds_only_open_findings(tmp_path):
+    session, _ = view_of(tmp_path, [BROKEN, SECOND])
+    session.ignore(SECOND.id)
+    assert [row.finding for row in review_queue(session)] == [BROKEN]
+
+
+@pytest.mark.parametrize(
+    ("text", "finding", "span"),
+    [
+        ("the broken line", BROKEN, (0, 15)),  # the fix's text
+        ("We use sckit here.", SCKIT, (7, 12)),  # the misspelled word
+        (
+            "see [here](#nowhere) now",
+            Finding(
+                "links",
+                Severity.ERROR,
+                "a.md",
+                1,
+                "Section link '#nowhere' has no match.",
+            ),
+            (11, 19),
+        ),
+        ("nothing to find", SECOND, None),
+    ],
+)
+def test_the_problem_is_found_in_its_line(text, finding, span):
+    assert problem_span(text, finding) == span
 
 
 if __name__ == "__main__":
