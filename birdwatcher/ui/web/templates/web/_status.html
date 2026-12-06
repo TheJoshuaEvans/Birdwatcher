@@ -14,8 +14,10 @@
     {% else %}<button type="button" class="small" data-act="stop" hx-post="{% url 'act-stop' %}" hx-swap="none">Stop <span class="key">x</span></button>{% endif %}
   {% elif status.error %}
     <span class="status-text problem">Could not check the course: {{ status.error }}</span>
+    <button type="button" class="small quiet" data-dismiss title="Dismiss">×</button>
   {% elif status.stopped is not None %}
     <span class="status-text">Stopped before every check finished.{% if status.stopped %} Not checked again: {{ status.stopped|join:", " }}.{% endif %} Check again to finish.</span>
+    <button type="button" class="small quiet" data-dismiss title="Dismiss">×</button>
   {% endif %}
 </div>
 {% if oob %}<div id="notices" hx-swap-oob="beforeend">{% include "web/_notices.html" %}</div>{% endif %}

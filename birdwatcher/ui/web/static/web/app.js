@@ -587,3 +587,10 @@ document.addEventListener("click", (event) => {
   event.stopPropagation(); // the click is not on this note: keep the other current
   markNote(at, true);
 });
+
+// A finished run's card (stopped early, or failed) stays until dismissed; the
+// next run brings a new one.
+document.addEventListener("click", (event) => {
+  const dismiss = event.target.closest("[data-dismiss]");
+  if (dismiss) dismiss.closest(".status").hidden = true;
+});

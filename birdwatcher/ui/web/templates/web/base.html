@@ -31,7 +31,6 @@
       {% if course %}
         <span class="course-title" title="{{ course.path }}">{{ course.name }}</span>
         {% if course.demo %}<span class="demo-tag" title="Birdwatcher's downloaded copy of the CS 212 course: for trying things out">DEMO</span>{% endif %}
-        {% include "web/_status.html" %}
         <div class="topbar-actions">
           <button type="button" data-act="rerun" hx-post="{% url 'act-rerun' %}" hx-swap="none" title="Check the course again (r)">Check again <span class="key">r</span></button>
           <button type="button" class="quiet" data-act="rerun-fresh" hx-post="{% url 'act-rerun' %}" hx-vals='{"fresh": "1"}' hx-swap="none" title="Check again, asking every web site afresh instead of using today's answers">Ask sites afresh</button>
@@ -43,6 +42,9 @@
     <div class="content {% block content_class %}{% endblock %}">{% block content %}{% endblock %}</div>
   </div>
 </div>
-<div class="notices" id="notices" aria-live="polite">{% include "web/_notices.html" %}</div>
+<div class="toasts">
+  {% if course %}{% include "web/_status.html" %}{% endif %}
+  <div class="notices" id="notices" aria-live="polite">{% include "web/_notices.html" %}</div>
+</div>
 </body>
 </html>

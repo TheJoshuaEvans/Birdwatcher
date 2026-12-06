@@ -79,6 +79,15 @@ def test_the_top_bar_names_the_course_with_its_path_on_hover(tmp_path):
     assert "DEMO" not in text(page)
 
 
+def test_what_runs_shows_in_the_toasts_at_the_top_not_in_the_top_bar(tmp_path):
+    client, _, _, _ = course_page(tmp_path)
+    page = html(client.get("/files/"))
+    topbar = re.search(r'<header class="topbar">.*?</header>', page, re.DOTALL).group(0)
+    assert 'id="status"' not in topbar
+    toasts = page[page.index('class="toasts"') :]
+    assert toasts.index('id="status"') < toasts.index('id="notices"')  # above notices
+
+
 def test_the_demo_is_marked_as_the_demo(tmp_path):
     demo = FakeDemo(tmp_path / "cache", ready=True)
     client, state, _ = web(tmp_path, demo=demo, checks=Checks([BROKEN]))

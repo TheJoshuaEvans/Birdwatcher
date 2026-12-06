@@ -182,15 +182,6 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 2
 
 .course-title { font-weight: 650; font-size: 1.02rem; white-space: nowrap; }
 .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.topbar .status {
-  border: none;
-  border-radius: 999px;
-  padding: 4px 12px;
-  min-width: 0;
-  flex: 0 1 auto;
-  max-width: 55%;
-}
-.topbar .status .status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .content { flex: 1; min-height: 0; overflow: auto; }
 .content.fill { overflow: hidden; display: flex; flex-direction: column; }
@@ -266,20 +257,26 @@ select, textarea {
 
 /* Notices */
 
-/* Top centre, under the top bar: clear of its buttons and of the note
-   buttons at the bottom right; only the notices themselves take clicks. */
-.notices {
+/* Bottom right, just above the note buttons (.note-nav): what runs nearest
+   them, notices stacking upwards above it, the newest lowest. Only the cards
+   themselves take clicks. */
+.toasts {
   position: fixed;
-  top: 64px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  right: 36px;
+  bottom: 80px;
   z-index: 50;
-  width: max-content;
-  max-width: min(760px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(560px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.notices {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 8px;
   pointer-events: none;
 }
 .notices > * { pointer-events: auto; }
@@ -523,18 +520,26 @@ button.small { padding: 3px 10px; font-size: 0.82rem; }
 .chip:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 .chip-count { font-variant-numeric: tabular-nums; font-weight: 600; }
 
+/* What runs (a check, an AI question): a card at the top of the toasts that
+   stays while it runs; when a run stopped early or failed, until dismissed. */
 .status {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 16px;
-  font-size: 0.86rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--accent-soft);
+  padding: 8px 10px 8px 14px;
+  font-size: 0.9rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  width: min(560px, calc(100vw - 32px));
+  pointer-events: auto;
 }
 
-.status.idle { display: none; }
-.status.done { background: var(--warning-soft); }
+.status.idle, .status[hidden] { display: none; }
+.status.done { border-left-color: var(--warning); }
+.status .status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-text { flex: 1; min-width: 0; }
 .status-text.problem { color: var(--error); }
 .status-note { color: var(--muted); }
