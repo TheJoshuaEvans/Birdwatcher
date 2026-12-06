@@ -6,13 +6,13 @@ Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 
 ## What it does
 
-Birdwatcher runs static checks over a local clone of one of Brian Bird's course repositories, such as [lcc-cit/CS212-CourseMaterials](https://github.com/lcc-cit/CS212-CourseMaterials), and shows each problem it finds in an interactive terminal app: open the exact file and line in an editor, fix it, and re-run the checks to confirm the fix.
+Birdwatcher runs static checks over a local clone of one of Brian Bird's course repositories, such as [lcc-cit/CS212-CourseMaterials](https://github.com/lcc-cit/CS212-CourseMaterials), and shows what it finds in a web app in your browser: one finding at a time to fix or set aside, or the course's pages as readers see them, with notes beside the lines that need a look. Open the exact file and line in your editor, apply a suggested fix, and Birdwatcher checks again to confirm it.
 
 A course's site is published by GitHub Pages either from its `docs/` folder (CS 212, CIS 195, CS 112) or from the repository's top folder (CS 133JS, CS 233JS, CS 246, CS 297); Birdwatcher checks `docs/` when there is one, and the whole repository otherwise, leaving out what Jekyll leaves out (`node_modules/`, `vendor/`, folders starting with `_` or `.`) and saved copies of other sites' pages (a page saved with its `Page_files/` or `Page.fld/` folder).
 
 Some of the courses already check that their links resolve, using [lychee](https://lychee.cli.rs/) in GitHub Actions. Birdwatcher checks links too, inside the site and out, in every course, and looks for what a link checker can't see: links to sections that don't exist, files left over from renumbering, accessibility problems, spelling, and code that breaks the course's own style rules.
 
-**Status:** all ten checks below work, with fixing, ignoring, filtering and a demo mode, and an AI model can judge the spelling errors the dictionary cannot settle (see [Asking the AI](#asking-the-ai)). Version [`v0.1.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.1.0) is the CS 212 Lab 6 submission; [`v0.2.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.2.0) is the Lab 7 beta, and [`v0.2.1`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.2.1) the Lab 7 production version, with the changes from its code review. Birdwatcher grows into the term project, which adds simulated students.
+**Status:** version [`v1.0.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v1.0.0) is the CS 212 term project: all ten checks below, with fixing, ignoring, filtering and a demo mode, an AI model that judges the spelling errors the dictionary cannot settle (see [Asking the AI](#asking-the-ai)), and the web app. Earlier versions ran in the terminal: [`v0.1.0`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.1.0) is the Lab 6 submission, and [`v0.2.1`](https://github.com/TheJoshuaEvans/Birdwatcher/releases/tag/v0.2.1) the Lab 7 production version, with the changes from its code review.
 
 ## Running Birdwatcher
 
@@ -22,90 +22,97 @@ With [uv](https://docs.astral.sh/uv/) installed, one command runs Birdwatcher st
 uvx --from git+https://github.com/TheJoshuaEvans/Birdwatcher birdwatcher
 ```
 
-Add `@` and a tag, branch or commit to run that version instead of the latest, for example `...Birdwatcher@v0.2.1` (the Lab 7 production version), `...Birdwatcher@v0.1.0` (the Lab 6 submission) or `...Birdwatcher@main`. Anything after `birdwatcher` is passed on, so `... birdwatcher check --list-checks` works too. To keep it installed as a `birdwatcher` command, use `uv tool install git+https://github.com/TheJoshuaEvans/Birdwatcher`.
+Birdwatcher starts on your computer, prints its address (`http://127.0.0.1:8212/`) and opens it in your browser. Only this computer can reach it. The terminal it runs in shows what Birdwatcher does as it does it (see [Activity](#activity)); **Ctrl+C** in that terminal stops it. Running it again while it runs opens the one already running.
 
-## Setup for development
-
-Requires [uv](https://docs.astral.sh/uv/), which installs Python 3.12 itself.
-
-```powershell
-uv sync
-uv run pytest
-```
+Add `@` and a tag, branch or commit to run that version instead of the latest, for example `...Birdwatcher@v1.0.0` (the term project), `...Birdwatcher@v0.2.1` (Lab 7) or `...Birdwatcher@main`. Anything after `birdwatcher` is passed on, so `... birdwatcher check --list-checks` works too. To keep it installed as a `birdwatcher` command, use `uv tool install git+https://github.com/TheJoshuaEvans/Birdwatcher`.
 
 ## Usage
 
 ```powershell
-uv run birdwatcher                    # open the app
+uv run birdwatcher                    # start the web app and open it in the browser
+uv run birdwatcher --no-browser       # ... and only print its address
+uv run birdwatcher --port 8300        # ... on another port (a free one is used when it is taken)
 uv run birdwatcher check              # check once and print a summary
 uv run birdwatcher check --verbose    # ... with progress and every finding
 uv run birdwatcher check --course-dir C:\path\to\CS212-CourseMaterials
 uv run birdwatcher check --list-checks
 ```
 
-The first time the app opens, it asks for the folder of your local clone of a course repository (the folder that holds its pages, in `docs/` or at the top) and remembers it. Type or paste the path, or press **Browse…** (Ctrl+O) to pick it in your system's folder picker. The setup page (`s`) also lists your recent course folders, so switching between courses is one click, and lets you choose the editor that opens files and the color theme (by default, light or dark to match your system; any theme picked with Ctrl+P is remembered too). On the setup page, Ctrl+T switches between its COURSE and AI MODEL tabs and Ctrl+S saves, from anywhere on the page; Tab moves between everything else. Escape in a text box leaves the box, keeping what you typed; elsewhere, Escape or `q` goes back to the course (on a first run, with no course yet, `q` quits). `birdwatcher check` uses the same folder unless `--course-dir` names another.
+The rail on the left of every page leads to the views: **Home** (`h`), **Review** (`v`), **Pages** (`g`), **All** (`l`), **Activity** (`t`) and **Setup** (`s`). The bar along the top names the course (with DEMO for the demo), shows a check or an AI question while it runs, with its progress and a **Stop** button (`x`), and has **Check again** (`r`) and **Ask sites afresh**, which checks again asking every web site anew instead of reusing the day's answers. Findings appear as each check finishes, so the quick checks show at once while a slow one is still running; when checking again, each check's previous findings stay until its new results arrive. Light and dark follow your system unless the setup page says otherwise.
 
-**Try the demo** on the setup page looks around without a clone of your own: Birdwatcher downloads the CS 212 course materials (about 34 MB) into its cache folder, with the course's word list, and opens them with DEMO in the title. The demo is a fixed snapshot of the course (one commit, from November 2026), so it keeps its findings however the real course improves. It is saved like any course, with everything else on the setup page (the AI model included), and appears in the recent courses as DEMO. It is not a git clone, so fixes made in it go no further: it is for trying Birdwatcher out, and your own clone is for real edits. Later demos open the downloaded copy at once, and **Refresh demo** downloads a clean copy again (after trying out fixes in it, say).
+### Setup
 
-**Reset settings…** on the setup page forgets what Birdwatcher keeps (all but its activity log) (see [What Birdwatcher keeps](#what-birdwatcher-keeps)), after asking, and starts again as on a first run; course folders are not touched.
+The first time Birdwatcher opens, it asks for the folder of your local clone of a course repository (the folder that holds its pages, in `docs/` or at the top) and remembers it. Type or paste the path, or press **Browse…** to pick it in your system's folder picker, then **Save**. The **Course** tab also lists your recent course folders, so switching between courses is one click, and chooses the editor that opens files (see [Editors](#editors)) and the theme. The **AI model** tab chooses the model Birdwatcher asks (see [AI model](#ai-model)). `birdwatcher check` uses the same folder unless `--course-dir` names another.
 
-Findings appear as each check finishes, so the quick checks show at once while a slow one is still running. When checking again, each check's previous findings stay in the list until its new results arrive.
+**Try the demo** looks around without a clone of your own: Birdwatcher downloads the CS 212 course materials (about 34 MB) into its cache folder, with the course's word list, and opens them with DEMO in the title. The demo is a fixed snapshot of the course (one commit, from November 2026), so it keeps its findings however the real course improves. It is saved like any course, with everything else on the setup page (the AI model included), and appears in the recent courses as DEMO. It is not a git clone, so fixes made in it go no further: it is for trying Birdwatcher out, and your own clone is for real edits. Later demos open the downloaded copy at once, and **Refresh the demo** downloads a clean copy again (after trying out fixes in it, say).
 
-In the app, mouse and keyboard both work. The bottom bar shows the keys for what is selected; `?` lists every key, marking the ones that do not apply right now:
+Under **Your data**, **Delete the log** deletes the activity log, and **Reset settings…** forgets what Birdwatcher keeps (all but its activity log; see [What Birdwatcher keeps](#what-birdwatcher-keeps)), after asking, and starts again as on a first run; course folders are not touched.
 
-| Do | To |
+### Home
+
+What is left to do in the course: how many findings need a look, **quick wins** (the checks with the most suggested fixes ready, at least three, each with **Fix all**, after a confirmation), the findings by check, and the pages with the most to fix. **Start reviewing** goes through them one at a time.
+
+### Review
+
+One finding at a time, as a card: the check, the file and line, the message, and the line itself with the problem marked, or the suggested fix as a before and after. **Up next** lists what follows.
+
+| Key | Does |
 |---|---|
-| Click a finding, or `n` / `p` (next / previous finding) | Show it: check, location, message, and the source lines around it |
-| Click it again, or press Enter or `o` | Open the file at that line in your editor |
-| Click a branch, or the arrow keys and Enter | Fold or unfold it (folded branches stay folded when the checks run again) |
-| `-` / `+` | Fold or unfold one level of branches at a time: from everything open, `-` folds the deepest level, down to one line per check (or the top folder); `+` opens the list back up a level at a time |
-| `z`, then `z` or Escape to go back | Show the finding's detail filling the window (in a window narrower than 120 columns, the detail is shown this way instead of beside the list) |
-| Drag the bar between the panes | Change the split; Birdwatcher remembers it |
-| The **Check / Folder** tabs, or `g` | Group the findings by check or by folder |
-| The **SHOW** chips, or `1` / `2` / `3` | Show or hide errors, warnings and info (each chip shows how many are open; Birdwatcher remembers the choice, and starts with errors and warnings) |
-| The **FIXED** and **IGNORED** chips | Show or hide fixed and ignored findings (each chip shows how many) |
-| The **FIND** box, or `/` | Show only findings whose file, message or check contains the text, as you type (`F401`, `Lab05`, `lanecc`...); Enter goes back to the list keeping the search, Escape clears it |
-| `f`, the **FIX** button, or a row's **[F] FIX** marker | Apply the suggested fix to the file, then check again (fixable rows end in the marker; long messages end in "…" and show in full in the detail) |
-| Highlight a branch (a check, folder or file) | Show a summary of its findings (how many of each severity, by check, and how many can be fixed), the **FIX ALL** button, and every finding in it under its file, with its line, message and suggested fix, to review before fixing them all |
-| `f`, **FIX ALL**, or a branch's **[F] FIX N** marker (shown from 2 fixes up) | Fix every fixable finding showing in that branch, after a confirmation, then check again once. A fix that fails (its line changed since the check) is skipped and listed in the branch's summary; the rest still apply |
-| `e`, or **View in editor** | For a fixed finding: open the fixed line in VS Code |
-| `w`, or **View on site** | For a fixed finding: open the section the fixed link leads to, on the published site |
-| `u`, or **Undo** | Put the original text back, then check again |
-| `c`, or **Clear** | Forget a fixed finding (the file keeps the fix) |
-| `C` | Forget every fixed finding of this course |
-| `i`, or **Ignore** / **Un-ignore** | Ignore a finding (with an optional reason), or bring back an ignored one |
-| `a`, or **Add to dictionary** | For a spelling finding: add the word to the course's `cspell.json`, so it is never reported again |
-| `m`, or **Ask AI** | For a spelling error: ask the AI model whether the word is a typo or a word to keep. On a branch: ask about its spelling errors that have no verdict yet, after showing the cost (see [Asking the AI](#asking-the-ai)) |
-| `h` | Show or hide ignored findings (the IGNORED chip) |
-| `r` | Run the checks again, after fixing something |
-| `ctrl+r` | Hard refresh: run the checks again, asking every web site afresh instead of reusing the day's answers |
-| `x`, or **STOP** | Stop a slow check while it runs (its progress shows at the bottom of the list); findings from the checks that finished stay, and `r` checks again |
-| `s` | Choose another course folder, the AI model (the **AI MODEL** tab), try the demo, or reset the settings |
-| `?` | List every key, marking the ones that do not apply right now |
-| `q` | Quit |
+| `f` | **Fix**: apply the suggested fix, then check again |
+| `a` | **Add to dictionary**: for a spelling finding, add the word to the course's `cspell.json`, so it is never reported again |
+| `m` | **Ask AI**: for a spelling error, ask the AI model whether the word is a typo or a word to keep |
+| `i` | **Ignore…**: set the finding aside, with an optional reason |
+| `s` or → | **Skip**: come back to it later |
+| ← | **Back**: undo the last fix, ignore or skip |
+| `o` | **Open in editor** at the finding's line |
+| `p` | **See it on its page**, in Pages |
+
+When the last finding is done, Review says so: inbox zero.
+
+### Pages
+
+The course as its readers see it. Pick a page from the tree on the left (the box above it finds a page by name; each file shows how many findings it has). The page is shown as the published site shows it: headings, tables of contents for a `[TOC]` line, footnotes linked both ways, and Mermaid diagrams. Every block with a finding is coloured by its worst one, with its notes in the margin beside it: each note has the buttons for what can be done with it (**Fix**, **Undo**, **Clear**, **Ignore**, **Stop ignoring**, **Add word**, **Ask AI**, **Open**).
+
+The chips above the page show or hide errors, warnings and info, and fixed and ignored findings, as in All. A minimap beside the page marks where its notes are (click it to jump there), and the arrow buttons, or `n` and `p`, step to the next and previous note. **View on site** (`w`) opens the page on the published site.
+
+### All
+
+Every finding in one list, beside the selected finding's detail. The **chips** show or hide errors, warnings and info (each with how many; Birdwatcher remembers the choice, and starts with errors and warnings) and fixed and ignored findings. The **Find** box (`/`) shows only findings whose file, message or check contains the text, as you type (`F401`, `Lab05`, `lanecc`...). **By check** and **By folder** group the list. Selecting a group shows a summary of its findings and every finding in it, with **Fix all** and **Ask AI** for the group. **Clear fixes** forgets every fixed finding of the course.
+
+| Key | Does |
+|---|---|
+| `j` / `k`, `n` / `p`, ↓ / ↑ | Select the next or previous finding |
+| Enter or `o` | Open the file at the finding's line in your editor (a folder finding shows the folder) |
+| `f` | Fix the finding, or every fixable finding in the selected group, after a confirmation. A fix that fails (its line changed since the check) is skipped and listed; the rest still apply |
+| `u` / `c` | For a fixed finding: undo the fix, or clear it from the list (the file keeps the fix) |
+| `e` / `w` | For a fixed finding: view the fixed line in your editor, or the section a fixed link leads to on the published site |
+| `i` | Ignore the finding, or stop ignoring it |
+| `a` | Add a spelling finding's word to the course's dictionary |
+| `m` | Ask the AI about a spelling error, or about the group's spelling errors that have no verdict yet, after showing the cost |
+| `x` | Stop a running check or AI question |
 
 ### Fixing
 
-When a check knows the fix, the finding's panel shows it as a before and after, with a **FIX** button. Fixing edits the lines shown and nothing else (usually one; moving a language label onto its code block changes two, all or nothing), then checks again. Fixed findings stay in the list, marked FIXED, with the change and whether the re-check still reports the problem, so you can confirm each fix with **View in editor** or **View on site** and undo it if it is wrong. Birdwatcher remembers fixed findings per course folder, in `fixes.json` next to its settings, until you clear them. Birdwatcher never commits; `git diff` shows every change it made.
+When a check knows the fix, the finding shows it as a before and after. Fixing edits the lines shown and nothing else (usually one; moving a language label onto its code block changes two, all or nothing), then checks again. Fixed findings stay in the list, marked FIXED, with the change and whether the re-check still reports the problem, so you can confirm each fix in your editor or on the site and undo it if it is wrong. Birdwatcher remembers fixed findings per course folder, in `fixes.json` next to its settings, until you clear them. Birdwatcher never commits; `git diff` shows every change it made.
 
 ### Ignoring
 
-Any finding can be ignored, with an optional reason ("kept for last term's students"); ignoring an error asks for confirmation first, because readers are affected. Ignored findings leave the list, and the subtitle counts them; `h` shows them again, with their reasons, and `i` brings one back. Ignores are remembered per course folder in `ignored.json` next to the settings. An ignore matches a finding by its check, file and message rather than its line, so it still applies after lines are added or removed above it.
+Any finding can be ignored, with an optional reason ("kept for last term's students"). Ignored findings leave the list (the **Ignored** chip shows them again, with their reasons) and can be brought back. Ignores are remembered per course folder in `ignored.json` next to the settings. An ignore matches a finding by its check, file and message rather than its line, so it still applies after lines are added or removed above it.
 
 ### Asking the AI
 
-**You decide when the AI model is used.** Birdwatcher never sends anything to a model on its own: checking a course, opening a finding and fixing all work without one. A model is asked only when you press `m`.
+**You decide when the AI model is used.** Birdwatcher never sends anything to a model on its own: checking a course, opening a finding and fixing all work without one. A model is asked only when you press **Ask AI** (`m`).
 
-The spelling check knows its dictionaries, not your course: it flags names, terms and code words. When it has exactly one suggestion (a warning) or the word is British (info), it offers the fix itself. The rest are **errors**: words with several suggestions or none, which only judgement can settle. The AI is asked about those errors only, never about a finding that already has a fix. `m` sends the flagged word, with the line it is on, to the model chosen on the **AI MODEL** tab, which answers with a verdict:
+The spelling check knows its dictionaries, not your course: it flags names, terms and code words. When it has exactly one suggestion (a warning) or the word is British (info), it offers the fix itself. The rest are **errors**: words with several suggestions or none, which only judgement can settle. The AI is asked about those errors only, never about a finding that already has a fix. Asking sends the flagged word, with the line it is on, to the model chosen on the **AI model** tab, which answers with a verdict:
 
-- **typo**, with the correction. In prose, the correction becomes the finding's fix, shown as a before and after like any other (**AI fix**): `f` applies it, and **Undo** takes it back. In code, or inside a longer name, no fix is offered, because renaming one use of a name could break the code; fix it by hand.
-- **keep**: the word is spelled as meant (a name, a technical term, a word from code), and `a` adds it to the course's `cspell.json`.
+- **typo**, with the correction. In prose, the correction becomes the finding's fix, shown as a before and after like any other (**AI fix**): Fix applies it, and Undo takes it back. In code, or inside a longer name, no fix is offered, because renaming one use of a name could break the code; fix it by hand.
+- **keep**: the word is spelled as meant (a name, a technical term, a word from code), and **Add to dictionary** adds it to the course's `cspell.json`.
 
-Each verdict shows its reason and the model that gave it. A verdict belongs to a word in its line, not to the word: the same misspelling can mean different things in different places, so each line gets its own verdict, and editing a line clears its verdict (`m` asks again about the new wording). On a branch (the Spelling check, a folder, a file), `m` first shows what asking will cost: how many errors (each is asked about, even when the same line appears in several places), in how many requests (40 each), and roughly how many tokens. Models that think before they answer use several times more; the notification afterwards gives the real count. Only errors without a verdict are asked about, so asking twice never pays twice. Verdicts are remembered per course folder, in `spelling-verdicts.json` next to the settings; `m` on a single finding asks again, for a second opinion.
+Each verdict shows its reason and the model that gave it. A verdict belongs to a word in its line, not to the word: the same misspelling can mean different things in different places, so each line gets its own verdict, and editing a line clears its verdict (ask again about the new wording). For a group in All (the Spelling check, a folder, a file), **Ask AI** first shows what asking will cost: how many errors (each is asked about, even when the same line appears in several places), in how many requests (40 each), and roughly how many tokens. Models that think before they answer use several times more; the notice afterwards gives the real count. Only errors without a verdict are asked about, so asking twice never pays twice. Verdicts are remembered per course folder, in `spelling-verdicts.json` next to the settings; asking about a single finding again gives a second opinion.
 
-While the model is asked, the strip at the bottom of the list says so: **ASKING**, the request being waited for ("request 2 of 3") and a running clock. A request can take a minute or more with a thinking model. `x` (or **STOP**) stops asking after the request already sent. When a model fails on its own (it answers without text, the provider has an error, or it takes too long), that request is sent once more, since a router may pick another model; failing again, it is skipped and asking carries on. A refused key, a rate limit or an unreachable provider stops asking. Afterwards the branch's detail keeps the outcome: verdicts on how many words, the tokens and time, anything skipped or stopped, and how many words still have no verdict (`m` asks about them).
+While the model is asked, the top bar says so: the model, the request being waited for ("request 2 of 3") and a running clock. A request can take a minute or more with a thinking model. **Stop** (`x`) stops asking after the request already sent. When a model fails on its own (it answers without text, the provider has an error, or it takes too long), that request is sent once more, since a router may pick another model; failing again, it is skipped and asking carries on. A refused key, a rate limit or an unreachable provider stops asking. Afterwards the group's summary keeps the outcome: verdicts on how many words, the tokens and time, anything skipped or stopped, and how many words still have no verdict.
 
-The default model, `openrouter/free`, sends each request to whichever free model is available, often a small one, so verdicts can differ between requests and between runs. The **AI MODEL** tab and the cost dialog say so; for steadier verdicts, choose a model with **Pick…**.
+The default model, `openrouter/free`, sends each request to whichever free model is available, often a small one, so verdicts can differ between requests and between runs. The **AI model** tab and the cost question say so; for steadier verdicts, choose a model with **Pick…**.
 
 ### Editors
 
@@ -117,7 +124,7 @@ Files open in the editor chosen on the setup page:
 
 ### AI model
 
-The setup page's **AI MODEL** tab chooses the chat completion API that Birdwatcher's AI features use. Every provider is reached with the `openai` Python SDK, as in the CS 212 notes on calling a chat completion API, so any model a provider offers works:
+The setup page's **AI model** tab chooses the chat completion API that Birdwatcher's AI features use. Every provider is reached with the `openai` Python SDK, as in the CS 212 notes on calling a chat completion API, so any model a provider offers works:
 
 | Provider | Key | Notes |
 |---|---|---|
@@ -127,15 +134,29 @@ The setup page's **AI MODEL** tab chooses the chat completion API that Birdwatch
 | **Local** | none | Ollama on this computer (`http://localhost:11434/v1`). |
 | **Custom URL** | optional | Any other address that speaks OpenAI's format, such as LM Studio (`http://localhost:1234/v1`). |
 
-The key comes from the provider's environment variable, set as the course notes describe, or from **Set key…**, which keeps it in your system's keyring (Credential Manager on Windows, Keychain on a Mac), never in Birdwatcher's settings file. A key saved in Birdwatcher wins over the environment variable; the tab says which one is in use without showing it, and **Forget saved key** removes a saved one.
+The key comes from the provider's environment variable, set as the course notes describe, or from **Save key**, which keeps it in your system's keyring (Credential Manager on Windows, Keychain on a Mac), never in Birdwatcher's settings file. A key saved in Birdwatcher wins over the environment variable; the tab says which one is in use without showing it, and **Forget the saved key** removes a saved one.
 
-**Pick…** lists the provider's models to choose from, with a filter (type `free`, `claude`, `gemma`...) and, on OpenRouter, each model's price per million tokens and context length. The **TEST CHAT** below sends messages to the chosen model, keeping the conversation, and shows each answer with the model that wrote it (a router names the model it chose), the tokens it read and wrote, and how long it took. **Clear** starts a new conversation. Changes on the tab are saved with **Save**, like the rest of the setup page.
+**Pick…** lists the provider's models to choose from, with a filter (type `free`, `claude`, `gemma`...) and, on OpenRouter, each model's price per million tokens and context length. **Try it** sends messages to the chosen model, saved or not, keeping the conversation, and shows each answer with the model that wrote it (a router names the model it chose), the tokens it read and wrote, and how long it took. **Clear** starts a new conversation. Changes on the tab are saved with **Save**, like the rest of the setup page.
+
+### Activity
+
+The terminal Birdwatcher runs in shows what it does, a line at a time: its time, a symbol and the kind of thing, and what happened.
+
+```
+  20:03:18  ● check    checking C:\...\CS212-CourseMaterials
+  20:03:31  ● check    checked C:\...\CS212-CourseMaterials: 383 findings
+  20:04:01  ✎ fix      fixed docs/LectureNotes/CS212-MidtermStudyGuide.md line 205: ...
+  20:05:20  ✦ ai       request to OpenRouter, model openrouter/free at https://openrouter.ai/api/v1: 1 messages
+  20:05:25  ✦ ai       answer from recursive/flint-v1.1:free in 4.6 s: 6 tokens read, 172 written
+```
+
+It covers whatever touches your files, the network or the AI: checking (its start and its result), fixes, undos, ignores, words added, AI questions and answers, downloads, keys saved or forgotten (never the key), files and pages opened, settings saved, and every warning and error. The **Activity** page shows the same events for this run, newest first and updating as they happen, with a chip per kind to show or hide it; an event with more to it (the prompt sent to the AI, its answer, an error's traceback) opens to show it.
 
 ## How it works
 
 ### The course folder
 
-Birdwatcher reads the course from a local clone, so it sees edits before they are committed: fix a problem, press `r`, and the finding is gone. The chosen folder is saved in `config.json` in your user config folder (on Windows, under `%LOCALAPPDATA%\birdwatcher`).
+Birdwatcher reads the course from a local clone, so it sees edits before they are committed: fix a problem, check again, and the finding is gone. The chosen folder is saved in `config.json` in your user config folder (on Windows, under `%LOCALAPPDATA%\birdwatcher`).
 
 Pages sometimes link to their own sections with the published site's full address (`https://lcc-cit.github.io/...`). Birdwatcher works out that address from the clone's `origin` remote on GitHub, reading the git config directly, so git itself is not needed. Submodule checkouts work too, and the demo's copy (which has no git folder) names its repository in a small `.birdwatcher-repo` file.
 
@@ -145,8 +166,8 @@ Everything Birdwatcher keeps is in its own folders, never in a course (except th
 
 | What | Where |
 |---|---|
-| Settings: the course folder, recent courses, editor, theme, split, shown severities, AI provider and model | `config.json` in your user config folder (on Windows, `%LOCALAPPDATA%\birdwatcher`) |
-| API keys saved with **Set key…**, one per provider | The system keyring, under the service name `birdwatcher` |
+| Settings: the course folder, recent courses, editor, theme, shown severities, AI provider and model | `config.json` in your user config folder (on Windows, `%LOCALAPPDATA%\birdwatcher`) |
+| API keys saved with **Save key**, one per provider | The system keyring, under the service name `birdwatcher` |
 | Fixed findings, per course folder | `fixes.json`, next to the settings |
 | Ignored findings and their reasons, per course folder | `ignored.json`, next to the settings |
 | Answers from web sites, for a day | `links.json`, next to the settings |
@@ -158,15 +179,15 @@ Everything Birdwatcher keeps is in its own folders, never in a course (except th
 
 ### Activity log
 
-Birdwatcher writes what it does to `birdwatcher.log`, one event per line with the time to the millisecond, so a session can be followed afterwards (when something looks wrong, the log says what happened): its start (version, Python, system), each key action and button, each check (its time and how many findings), every fix, undo, ignore and added word, every notification it showed, every setting saved, and any crash with its traceback. Requests to the AI model are logged in full: the model, the prompt, the answer, the time taken and the tokens used, or the error.
+Birdwatcher writes what it does to `birdwatcher.log`, one event per line with the time to the millisecond, so a session can be followed afterwards (when something looks wrong, the log says what happened): its start (version, Python, system), every action taken in the web app, each check (its time and how many findings), every fix, undo, ignore and added word, every setting saved, and any crash with its traceback. Requests to the AI model are logged in full: the model, the prompt, the answer, the time taken and the tokens used, or the error. The terminal and the Activity page show a selection of the same events.
 
-API keys are never logged: a saved key is logged only as "a key was saved", keystrokes are not logged (actions are), and other libraries' logs, which can carry request headers, are left out. The log can hold course text (the lines sent to the model); it stays on your computer.
+API keys are never logged: a saved key is logged only as "a key was saved", what is typed into forms is not logged (only which action was taken), and other libraries' logs, which can carry request headers, are left out. The log can hold course text (the lines sent to the model); it stays on your computer.
 
-When the log reaches about 1 MB it is renamed `birdwatcher.log.1` and a new one begins, so it never grows past about 3 MB. The setup page shows where it is and how large; **DELETE LOG** deletes it and its copies. `birdwatcher check` writes to the same log.
+When the log reaches about 1 MB it is renamed `birdwatcher.log.1` and a new one begins, so it never grows past about 3 MB. The setup page shows where it is and how large; **Delete the log** deletes it and its copies. `birdwatcher check` writes to the same log.
 
 ### Findings
 
-Checks produce findings as plain data: the check, the severity, the file and line, a message, and a fix when the check knows one. The app and `birdwatcher check` are two views of the same findings, built with [Textual](https://textual.textualize.io/) and [Rich](https://rich.readthedocs.io/). In `birdwatcher check --verbose`, each file and line number is a `vscode://` link that opens it in VS Code.
+Checks produce findings as plain data: the check, the severity, the file and line, a message, and a fix when the check knows one. The web app and `birdwatcher check` are two views of the same findings. The web app is built with [Django](https://www.djangoproject.com/) and [htmx](https://htmx.org/), and serves only this computer: it answers only to `127.0.0.1` and `localhost`, and every change it makes is posted with a CSRF token. Course pages are shown through the [nh3](https://github.com/messense/nh3) HTML sanitizer. `birdwatcher check` prints with [Rich](https://rich.readthedocs.io/); in `birdwatcher check --verbose`, each file and line number is a `vscode://` link that opens it in VS Code.
 
 ## Checks
 
@@ -177,42 +198,43 @@ Checks produce findings as plain data: the check, the severity, the file and lin
 - [x] **Images without alt text:** images that screen readers cannot describe. An HTML `alt=""` (a decorative image) is fine.
 - [x] **Incomplete front matter:** published pages missing a `title`, `description` or `author` (README files are skipped; the site doesn't publish them). Only for a site set up for Jekyll pages (with a `_config.yml`).
 - [x] **Dead links:** links and images, in Markdown and HTML pages, that lead to nothing on the published site: missing pages and files (with a "did you mean" when a file has a close name), paths outside the published site, and paths whose letter case only works on Windows and macOS, because the site's server tells `Images/` and `images/` apart (fixable: the path is spelled as the file is).
-- [x] **Spelling:** words in the pages (prose and code) and the course's code files (`.py`, `.js`, `.css`) that are not in the dictionary, leaving out minified code (`.min.js`, or any line over 1,000 characters) and whatever the course's `cspell.json` lists in `ignorePaths` (such as a library the course ships), with identifiers split into their words as VS Code's Code Spell Checker does (`maxLength` and `max_length` are checked as "max" and "length"); links, HTML, file names and words with letters outside English are left out. A word with one obvious correction (a known typo, or the only word one letter away) is a warning, fixable in prose (never in code, where it could rename an identifier); a word with none or several is an error; a British spelling is info, fixable to the American one. Code and software words (Python, JavaScript, HTML, CSS, data science, companies' names) are built in, from the MIT-licensed dictionaries Code Spell Checker itself uses, plus a short list of Birdwatcher's own (see `birdwatcher/checks/words/`). A course's own words (people's names, its terms and variable names) live in its `cspell.json`, the file Code Spell Checker reads too; `a` adds a word to it.
-- [x] **Dead links to other sites:** asked about over the network, in the background with progress at the bottom of the list (`x` stops it). Errors: pages that are gone (404, 410), server errors (5xx), and addresses nothing answers. Info: sites that turn automated checks away (401, 403, 429, other 4xx; open them in a browser to be sure), and pages that moved permanently to a different address (fixable: the link gets the new address; moves that only add `https`, `www.` or a trailing `/` are skipped). Addresses in the course's `.lycheeignore` or `lychee.toml` `exclude` list are skipped, as are `localhost` addresses. Birdwatcher asks each server about at most two pages at a time, identifies itself as a link checker, and keeps answers for a day in `links.json` next to its settings (server errors and failures are asked again on the next run).
+- [x] **Spelling:** words in the pages (prose and code) and the course's code files (`.py`, `.js`, `.css`) that are not in the dictionary, leaving out minified code (`.min.js`, or any line over 1,000 characters) and whatever the course's `cspell.json` lists in `ignorePaths` (such as a library the course ships), with identifiers split into their words as VS Code's Code Spell Checker does (`maxLength` and `max_length` are checked as "max" and "length"); links, HTML, file names and words with letters outside English are left out. A word with one obvious correction (a known typo, or the only word one letter away) is a warning, fixable in prose (never in code, where it could rename an identifier); a word with none or several is an error; a British spelling is info, fixable to the American one. Code and software words (Python, JavaScript, HTML, CSS, data science, companies' names) are built in, from the MIT-licensed dictionaries Code Spell Checker itself uses, plus a short list of Birdwatcher's own (see `birdwatcher/checks/words/`). A course's own words (people's names, its terms and variable names) live in its `cspell.json`, the file Code Spell Checker reads too; **Add to dictionary** adds a word to it.
+- [x] **Dead links to other sites:** asked about over the network, in the background with its progress in the top bar (**Stop** stops it). Errors: pages that are gone (404, 410), server errors (5xx), and addresses nothing answers. Info: sites that turn automated checks away (401, 403, 429, other 4xx; open them in a browser to be sure), and pages that moved permanently to a different address (fixable: the link gets the new address; moves that only add `https`, `www.` or a trailing `/` are skipped). Addresses in the course's `.lycheeignore` or `lychee.toml` `exclude` list are skipped, as are `localhost` addresses. Birdwatcher asks each server about at most two pages at a time, identifies itself as a link checker, and keeps answers for a day in `links.json` next to its settings (server errors and failures are asked again on the next run).
 - [x] **Python style:** [Ruff](https://docs.astral.sh/ruff/) over the `.py` files and Jupyter notebooks in the published site, with the course's own rules (`GradingAssistant/ruff.toml`, the ones the labs are graded on; otherwise a `ruff.toml` at the repository root, or whatever settings Ruff finds near the files). Unused imports, undefined names and syntax errors are warnings; the rest is style (info). Notebook findings name the cell. Fixable when Ruff's own fix is safe and changes one line of a `.py` file (on CS 212 today: stray whitespace). Ruff comes with Birdwatcher, and leaves no cache in the course folder.
 
 ### Ideas for later
 
+- Simulated students who work through the labs using only the published materials, and leave notes where they get stuck (missing setup steps, unclear wording, links that lead nowhere), shown in Pages beside the lines they are about.
 - A view of all your courses at once (which ones need attention), and a word list for each course.
 - Python code blocks that don't parse, ignoring `>>>` prompts and deliberate placeholders such as `???`.
 - Lab self-numbering: page titles and main headings that name a different lab than their folder.
 - Lab completeness: every lab has its instructions, code review form and rubric, and none of them only as a draft.
 - License notices on pages that agree with each other and with the repository's `LICENSE` file.
-- Analysis of the materials by a large language model (Lab 7).
-- Simulated students who attempt a lab using only the published materials (term project).
 
 ## Development
+
+Requires [uv](https://docs.astral.sh/uv/), which installs Python 3.12 itself: `uv sync` sets up the project and its development tools.
 
 | Command | Does |
 |---|---|
 | `uv run pytest` | Runs the tests. Tests sit next to their module, named `*_test.py`. |
 | `uv run ruff check` | Lints with the course style rules (configured in `pyproject.toml`). |
 | `uv run ruff format` | Formats the code. |
-| `uv run python tools/update_word_lists.py` | Refreshes the built-in spelling word lists from Code Spell Checker's dictionaries on npm. |
-| `uv run python -m birdwatcher` | Runs Birdwatcher from the source, the same as `uv run birdwatcher`. |
 | `uv run birdwatcher --dev` | Runs the web app in developer mode, on port 8212 only: it restarts when a Python file changes (a few seconds), and open pages reload themselves when a template, a static file or the server changes. Django's error pages show tracebacks. The activity log names each changed file. |
-| `$env:TEXTUAL_DEBUG = "1"; uv run birdwatcher` | Runs the app in Textual's debug mode, which reloads `birdwatcher.tcss` whenever it is saved (PowerShell; in bash, `TEXTUAL_DEBUG=1 uv run birdwatcher`). Debug mode also logs every key and mouse event to `keys.log` in the current folder; it is git-ignored. |
+| `uv run python -m birdwatcher` | Runs Birdwatcher from the source, the same as `uv run birdwatcher`. |
+| `uv run python tools/update_word_lists.py` | Refreshes the built-in spelling word lists from Code Spell Checker's dictionaries on npm. |
 
 ### Project layout
 
 | Folder | Holds |
 |---|---|
-| `birdwatcher/core/` | Findings and fixes, the check interface, running checks over a course folder, the saved settings, a course's word list, asking web sites about links, the demo download, and talking to chat completion APIs (`core/ai.py`). No user interface code. |
+| `birdwatcher/core/` | Findings and fixes, the check interface, running checks over a course folder, the saved settings, a course's word list, asking web sites about links, the demo download, talking to chat completion APIs (`core/ai.py`), the activity log and its events. No user interface code. |
 | `birdwatcher/checks/` | One module per check, and the registry of all checks; `checks/words/` holds the built-in spelling word lists. |
-| `birdwatcher/ui/` | Console output for `birdwatcher check`, desktop integrations (VS Code, the folder picker, the keyring), and the Textual app in `ui/tui/`, one module per screen or dialog, styled by `birdwatcher.tcss`. |
+| `birdwatcher/session/` | The application without a user interface: a course's findings and what is done with them (checking in the background, fixing, ignoring, asking the AI), the views of them (filters, groups, the review queue, pages in blocks), and the settings around them. |
+| `birdwatcher/ui/` | The web app (`ui/web/`: Django configured in code, views, templates, static files, the server and its terminal), console output for `birdwatcher check`, and desktop integrations (the editors, the folder picker, the keyring). |
 | `tools/` | Development scripts, such as refreshing the built-in word lists. |
 
-Dependencies point inward, from `ui` to `checks` to `core`, and a test enforces it. [AGENTS.md](AGENTS.md) has the full working rules: the layers, test-first development, and where new checks, screens and settings go.
+Dependencies point inward, from `ui` to `session` to `checks` to `core`, and a test enforces it. [AGENTS.md](AGENTS.md) has the full working rules: the layers, test-first development, and where new checks, pages and settings go.
 
 ## Course materials
 
