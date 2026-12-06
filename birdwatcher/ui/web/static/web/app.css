@@ -525,6 +525,7 @@ button.small, .button.small { padding: 3px 10px; font-size: 0.82rem; }
 .chip.more.hiding { color: var(--accent); border-color: var(--accent); }
 .more-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .more-filters[hidden] { display: none; }
+.more-filters-acts { flex-basis: 100%; display: flex; gap: 6px; } /* a row of its own, above the chips */
 
 /* What runs (a check, an AI question): a card at the top of the toasts that
    stays while it runs; when a run stopped early or failed, until dismissed. */

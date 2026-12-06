@@ -650,3 +650,12 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-more-filters]")) return;
   showMoreFilters(document.getElementById("more-filters")?.hidden);
 });
+
+// Select all / Deselect all: every check's box at once, then one refresh.
+document.addEventListener("click", (event) => {
+  const choice = event.target.closest("[data-checks]");
+  if (!choice) return;
+  const boxes = [...document.querySelectorAll('#more-filters input[name="check"]')];
+  boxes.forEach((box) => (box.checked = choice.dataset.checks === "all"));
+  boxes[0]?.dispatchEvent(new Event("change", { bubbles: true }));
+});

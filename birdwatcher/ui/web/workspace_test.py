@@ -391,6 +391,7 @@ def test_more_filters_lists_every_check_with_its_count(tmp_path):
     row = page[page.index('id="more-filters"') :]
     row = row[: row.index("</div>")]
     assert f"{LINKS_TITLE} 1" in text_of(row) and f"{SLOW_TITLE} 1" in text_of(row)
+    assert "Select all" in text_of(row) and "Deselect all" in text_of(row)
     assert "More filters" in text_of(page)
 
 
