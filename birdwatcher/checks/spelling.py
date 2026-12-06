@@ -15,7 +15,9 @@ list of common misspellings first, then from dictionary words one edit away
 Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 """
 
+import hashlib
 import re
+import threading
 from dataclasses import dataclass
 from functools import cache
 from importlib.resources import files
@@ -64,6 +66,10 @@ PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
 WORD_CHAR = re.compile(r"[\w'\N{RIGHT SINGLE QUOTATION MARK}]")
 INLINE_CODE = re.compile(r"(`+).+?\1")
 QUOTED_WORD = re.compile(r"^'([^']+)'")
+# Each file's findings from the last check, kept while its text and the
+# course's words stay the same: (course root, path) -> (stamp, findings).
+_kept = {}
+_kept_lock = threading.Lock()  # courses are checked on several threads
 
 
 @dataclass(frozen=True)
@@ -241,21 +247,37 @@ def check_spelling(repo_root, skip=None):
     ignored = ignore_paths(repo_root)
     for page in site_pages(docs, suffixes=(".md", *CODE_FILES), skip=skip):
         path = page.relative_to(repo_root).as_posix()
-        if _left_out(page, path, ignored):
+        if is_ignored(path, ignored):
             continue
-        for number, line, code_spans in _lines(page):
-            for word in words_in(line, lambda whole: verdict(whole) is None):
-                found = verdict(word.text)
-                if found is None:
-                    continue
-                severity, options = found
-                fix = None
-                if len(options) == 1:
-                    correction = same_case(word.text, options[0])
-                    fix = word_fix(word, line, number, correction, code_spans)
-                message = _message(word.text, severity, options)
-                findings.append(Finding(CHECK, severity, path, number, message, fix))
+        text = read_page(page)
+        if _machine_written(page, text):
+            continue
+        stamp = (hashlib.blake2b(text.encode(), digest_size=16).digest(), known)
+        with _kept_lock:
+            kept = _kept.get((repo_root, path))
+        if kept is None or kept[0] != stamp:
+            found = tuple(_file_findings(path, page.suffix.lower(), text, verdict))
+            kept = (stamp, found)
+            with _kept_lock:
+                _kept[(repo_root, path)] = kept
+        findings.extend(kept[1])
     return sorted(findings, key=lambda finding: (finding.path, finding.line))
+
+
+def _file_findings(path, suffix, text, verdict):
+    """Yield the findings in one file's text (see check_spelling)."""
+    for number, line, code_spans in _lines(text, suffix):
+        for word in words_in(line, lambda whole: verdict(whole) is None):
+            found = verdict(word.text)
+            if found is None:
+                continue
+            severity, options = found
+            fix = None
+            if len(options) == 1:
+                correction = same_case(word.text, options[0])
+                fix = word_fix(word, line, number, correction, code_spans)
+            message = _message(word.text, severity, options)
+            yield Finding(CHECK, severity, path, number, message, fix)
 
 
 def line_at(repo_root, path, number):
@@ -276,7 +298,7 @@ def line_at(repo_root, path, number):
     page = Path(repo_root) / path
     if not page.is_file():
         return None
-    for found, line, code_spans in _lines(page):
+    for found, line, code_spans in _lines(read_page(page), page.suffix.lower()):
         if found == number:
             return line, code_spans
     return None
@@ -314,24 +336,21 @@ def word_of(finding):
     return quoted.group(1) if quoted else None
 
 
-def _left_out(page, path, ignored):
-    """Whether a file is someone else's or machine-written: matched by the
-    course's ignorePaths, or a minified code file (by name, or by a line no
-    person would write). Saved web pages never reach here (see site_pages)."""
-    if is_ignored(path, ignored):
-        return True
+def _machine_written(page, text):
+    """Whether a file is minified code: by name, or by a line no person would
+    write. (Saved web pages never reach here: see site_pages.)"""
     if page.suffix.lower() not in CODE_FILES:
         return False
     if page.name.lower().endswith(MINIFIED):
         return True
-    return any(len(line) > MINIFIED_LINE for line in read_page(page).split("\n"))
+    return any(len(line) > MINIFIED_LINE for line in text.split("\n"))
 
 
-def _lines(page):
-    """Yield (line number, line, code spans) for a page or file. The spans
-    are (start, end) columns of inline code; None means the whole line is code."""
-    text = read_page(page)
-    if page.suffix.lower() in CODE_FILES:
+def _lines(text, suffix):
+    """Yield (line number, line, code spans) for a page's or file's text, its
+    suffix lowercased. The spans are (start, end) columns of inline code; None
+    means the whole line is code."""
+    if suffix in CODE_FILES:
         for number, line in enumerate(text.split("\n"), start=1):
             yield number, line, None
         return

@@ -191,6 +191,34 @@ def test_the_course_word_list_is_respected(tmp_path):
     assert check_spelling(tmp_path) == []
 
 
+# Checking again (after a fix, an undo, an edit elsewhere): each answer must
+# follow the files and word list as they are now, whatever was checked before.
+
+
+def test_a_file_changed_since_the_last_check_is_read_again(tmp_path):
+    write(tmp_path, "docs/Page.md", "A zorblat.\n")
+    assert "zorblat" in only(tmp_path).message
+    write(tmp_path, "docs/Page.md", "A quixel.\n")  # the same size, at once
+    assert "quixel" in only(tmp_path).message
+
+
+def test_a_word_added_to_the_course_applies_to_unchanged_files(tmp_path):
+    write(tmp_path, "docs/Page.md", "A zorblat.\n")
+    assert "zorblat" in only(tmp_path).message
+    (tmp_path / "cspell.json").write_text(
+        json.dumps({"words": ["zorblat"]}), encoding="utf-8"
+    )
+    assert check_spelling(tmp_path) == []
+
+
+def test_two_courses_with_the_same_file_keep_their_own_findings(tmp_path):
+    write(tmp_path / "one", "docs/Page.md", "A zorblat.\n")
+    write(tmp_path / "two", "docs/Page.md", "A quixel.\n")
+    assert "zorblat" in only(tmp_path / "one").message
+    assert "quixel" in only(tmp_path / "two").message
+    assert "zorblat" in only(tmp_path / "one").message
+
+
 def test_a_listed_compound_is_known_only_as_a_whole(tmp_path):
     (tmp_path / "cspell.json").write_text(
         json.dumps({"words": ["FileZilla", "Berners-Lee"]}), encoding="utf-8"
