@@ -8,7 +8,7 @@
     {% else %}<button type="button" class="small" data-act="stop" hx-post="{% url 'act-stop' %}" hx-swap="none">Stop <span class="key">x</span></button>{% endif %}
   {% elif status.running %}
     <span class="spinner" aria-hidden="true"></span>
-    <span class="status-text">Checking{% if status.progress %} · {{ status.progress.title }}{% if status.progress.total %} {{ status.progress.done }}/{{ status.progress.total }}{% endif %}{% if status.progress.detail %} · {{ status.progress.detail }}{% endif %}{% endif %}</span>
+    <span class="status-text">Checking <strong>{{ checking }}</strong>{% if status.progress %} · {{ status.progress.title }}{% if status.progress.total %} {{ status.progress.done }}/{{ status.progress.total }}{% endif %}{% if status.progress.detail %} · {{ status.progress.detail }}{% endif %}{% endif %}</span>
     {% if percent is not None %}<span class="bar" role="progressbar" aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ percent }}%"></span></span>{% endif %}
     {% if status.stopping %}<span class="status-note">Stopping…</span>
     {% else %}<button type="button" class="small" data-act="stop" hx-post="{% url 'act-stop' %}" hx-swap="none">Stop <span class="key">x</span></button>{% endif %}

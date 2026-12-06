@@ -251,7 +251,7 @@ def test_checking_again_and_stopping_show_on_the_status_strip(tmp_path):
         deadline -= 1
         state.session.wait(0.02)
     strip = client.get("/status/")
-    assert SLOW_TITLE in text(strip)
+    assert f"Checking course · {SLOW_TITLE}" in text(strip)  # the course, by name
     assert 'hx-trigger="every' in html(strip)  # it keeps asking while checking
     client.post("/act/stop/")
     settled(state)  # the gate stays shut: the check stops at its next report

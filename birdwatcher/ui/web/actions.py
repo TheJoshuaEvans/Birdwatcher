@@ -145,6 +145,7 @@ def status_context(state, version=None):
         "asking_request": min(asking.done + 1, asking.total) if asking else 0,
         "version": session.version() if version is None else version,
         "poll": STATUS_POLL,
+        "checking": session.course_dir.name or str(session.course_dir),
     }
 
 

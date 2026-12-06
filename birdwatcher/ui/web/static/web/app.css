@@ -539,7 +539,7 @@ button.small { padding: 3px 10px; font-size: 0.82rem; }
 
 .status.idle, .status[hidden] { display: none; }
 .status.done { border-left-color: var(--warning); }
-.status .status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status .status-text { overflow-wrap: anywhere; } /* wraps: every part of it shows */
 .status-text { flex: 1; min-width: 0; }
 .status-text.problem { color: var(--error); }
 .status-note { color: var(--muted); }
