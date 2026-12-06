@@ -587,13 +587,13 @@ button.quiet:hover, .button.quiet:hover { background: var(--surface-2); color: v
 
 /* Home */
 
-.home { max-width: 1180px; margin: 0 auto; padding: 32px 32px 64px; display: grid; gap: 28px; }
+.home { margin: 0 auto; padding: 32px 32px 64px; display: grid; gap: 28px; }
 .hero { padding: 26px 32px; display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
 .hero h1 { font-size: 1.7rem; margin: 0 0 4px; letter-spacing: -0.01em; }
 .hero p { margin: 0; }
 .legend { display: flex; gap: 18px; margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
 .legend b { color: var(--text); }
-.wins { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.wins { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
 .win { padding: 18px 20px; display: grid; gap: 12px; }
 .win h3 { margin: 0; font-size: 1rem; }
 .win .example {
@@ -806,7 +806,8 @@ body.resizing-tree { cursor: col-resize; user-select: none; }
 .reader-body { padding: 24px 56px 96px 40px; } /* clear of the minimap and the note buttons */
 .reader-title { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
 .reader-head .chips { flex: 0 1 auto; }
-.block-row { display: grid; grid-template-columns: minmax(0, 720px) minmax(280px, 380px); gap: 28px; }
+/* The page and its notes share the width, 2 : 1, however wide the window. */
+.block-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 28px; }
 .block, .block-gap { padding: 2px 16px; border-left: 3px solid transparent; border-radius: 4px; }
 .block { font-family: var(--serif); font-size: 1.05rem; line-height: 1.65; overflow-wrap: anywhere; }
 .block h1, .block h2, .block h3, .block h4 { font-family: var(--font); line-height: 1.25; }
@@ -887,7 +888,8 @@ body.resizing-tree { cursor: col-resize; user-select: none; }
 .note .verdict { margin: 0; padding: 6px 10px; }
 .note-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .note-acts button { padding: 3px 10px; font-size: 0.8rem; }
-.notes-only { max-width: 760px; display: grid; gap: 12px; }
+.notes-only { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 12px; align-items: start; }
+.notes-only > p { grid-column: 1 / -1; margin: 0; }
 
 @media (max-width: 1100px) {
   .two { grid-template-columns: 1fr; }
@@ -896,7 +898,7 @@ body.resizing-tree { cursor: col-resize; user-select: none; }
 
 /* Activity: this launch's events, as the terminal shows them */
 
-.activity { max-width: 1180px; margin: 0 auto; padding: 32px 32px 64px; display: grid; gap: 18px; }
+.activity { margin: 0 auto; padding: 32px 32px 64px; display: grid; gap: 18px; }
 .activity-head { display: grid; gap: 10px; }
 .activity-head h1 { font-size: 1.7rem; margin: 0; letter-spacing: -0.01em; }
 .activity-head p { margin: 0; }
