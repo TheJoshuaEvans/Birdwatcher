@@ -1,5 +1,5 @@
-// Page behaviours: tabs and dialogs, the theme shown as it is chosen, choosing
-// a finding or group in the list, and the keyboard shortcuts.
+// Page behaviours: tabs and dialogs, the theme shown as it is chosen, Pages'
+// reader and tree, the Activity page's chips, and the keyboard shortcuts.
 
 // Tabs, dialogs, the theme
 
@@ -34,15 +34,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   const closer = event.target.closest("[data-close-dialog]");
-  if (closer) {
-    closer.closest("dialog")?.close();
-    return;
-  }
-  const choice = event.target.closest("[data-select]");
-  if (choice && !event.target.closest(".caret")) {
-    event.preventDefault(); // a group's label selects it; its caret folds it
-    select(choice.dataset.select, true);
-  }
+  if (closer) closer.closest("dialog")?.close();
 });
 
 document.addEventListener("change", (event) => {
@@ -97,77 +89,7 @@ document.addEventListener("animationend", (event) => {
   if (event.target.classList?.contains("notice")) event.target.remove();
 });
 
-// Choosing a finding or a group
-
-function filtersForm() {
-  return document.getElementById("filters");
-}
-
-function remember(value) {
-  const form = filtersForm();
-  if (!form) return null;
-  const isGroup = value.startsWith("g:");
-  form.elements.f.value = isGroup ? "" : value;
-  form.elements.g.value = isGroup ? value.slice(2) : "";
-  return form;
-}
-
-function select(value, fetchDetail) {
-  const form = remember(value);
-  if (!form) return;
-  document.querySelectorAll("#tree .selected").forEach((element) => {
-    element.classList.remove("selected");
-  });
-  const chosen = document.querySelector(`[data-select="${CSS.escape(value)}"]`);
-  chosen?.classList.add("selected");
-  chosen?.scrollIntoView({ block: "nearest" });
-  const params = new URLSearchParams(new FormData(form)).toString();
-  history.replaceState(null, "", `/?${params}`);
-  if (fetchDetail) {
-    htmx.ajax("GET", `/detail/?${params}`, { target: "#detail", swap: "innerHTML" });
-  }
-}
-
-// An action's answer may name what to show next (a fix lands on its FIXED
-// row). Listening while the event goes down, before htmx's own listeners
-// fetch the list and the detail again, so they fetch the new selection.
-document.addEventListener(
-  "findings-changed",
-  (event) => {
-    const value = event.detail?.select;
-    if (value) remember(value);
-  },
-  true,
-);
-
-function visibleChoices() {
-  return [...document.querySelectorAll("#tree [data-select]")].filter(
-    (element) => element.offsetParent !== null,
-  );
-}
-
-function step(by) {
-  const choices = visibleChoices();
-  if (!choices.length) return;
-  const at = choices.findIndex((element) => element.classList.contains("selected"));
-  const next = choices[Math.max(0, Math.min(choices.length - 1, at + by))];
-  select(next.dataset.select, true);
-}
-
 // The keyboard
-
-const ACTION_KEYS = {
-  f: ["fix", "fix-all"],
-  o: ["open"],
-  i: ["ignore", "unignore"],
-  u: ["undo"],
-  c: ["clear"],
-  e: ["view-editor"],
-  w: ["view-site"],
-  a: ["add-word"],
-  m: ["ask", "ask-group"],
-  x: ["stop"],
-};
 
 function press(names) {
   for (const name of names) {
@@ -178,77 +100,6 @@ function press(names) {
     }
   }
   return false;
-}
-
-// Review: skipping, going back, and its keys
-
-const trail = []; // what Back undoes: "undo:KEY", "unignore:KEY" or "unskip:ID"
-
-function reviewState() {
-  return document.getElementById("review-state");
-}
-
-function refreshReview() {
-  htmx.trigger(document.body, "findings-changed", {});
-}
-
-function skip(id) {
-  const state = reviewState();
-  if (!state || !id) return;
-  const skipped = state.elements.skip.value.split(",").filter(Boolean);
-  if (!skipped.includes(id)) skipped.push(id);
-  state.elements.skip.value = skipped.join(",");
-  trail.push(`unskip:${id}`);
-  refreshReview();
-}
-
-function back() {
-  const step = trail.pop();
-  if (!step) return;
-  const [what, value] = [step.slice(0, step.indexOf(":")), step.slice(step.indexOf(":") + 1)];
-  if (what === "unskip") {
-    const state = reviewState();
-    state.elements.skip.value = state.elements.skip.value.split(",").filter((id) => id && id !== value).join(",");
-    refreshReview();
-  } else {
-    htmx.ajax("POST", `/act/${what}/`, { values: { f: value }, swap: "none", source: document.body });
-  }
-}
-
-document.addEventListener("click", (event) => {
-  const reviewButton = event.target.closest("[data-review]");
-  if (reviewButton) {
-    if (reviewButton.dataset.review === "skip") skip(reviewButton.dataset.id);
-    else back();
-    return;
-  }
-  const recorded = event.target.closest("button[data-trail]");
-  if (recorded) trail.push(recorded.dataset.trail);
-});
-
-document.addEventListener("submit", (event) => {
-  const recorded = event.target.closest("form[data-trail]");
-  if (recorded) trail.push(recorded.dataset.trail);
-});
-
-const REVIEW_KEYS = {
-  f: ["fix"],
-  a: ["add-word"],
-  m: ["ask"],
-  i: ["ignore"],
-  o: ["open"],
-  p: ["see-page"],
-};
-
-function reviewKey(event) {
-  const card = document.querySelector("[data-card]");
-  if (!reviewState()) return false;
-  const key = event.key;
-  if ((key === "s" || key === "ArrowRight") && card) skip(card.dataset.id);
-  else if (key === "ArrowLeft") back();
-  else if (key in REVIEW_KEYS) return press(REVIEW_KEYS[key]);
-  else return false;
-  return true;
 }
 
 // Pages: the tree's filter, notes lighting their block, landing on a line
@@ -416,9 +267,9 @@ document.addEventListener("input", (event) => {
   if (words.length) document.querySelectorAll("#tree details").forEach((folder) => (folder.open = true));
 });
 
-// Getting around: h home, v review, g pages, l all findings, r check again,
-// s setup (on Review, s skips).
-const VIEW_KEYS = { h: "/", v: "/review/", g: "/pages/", l: "/findings/", t: "/activity/" };
+// Getting around: h home, g pages, t activity, s setup; r checks again, x
+// stops what runs.
+const VIEW_KEYS = { h: "/", g: "/pages/", t: "/activity/", s: "/setup/" };
 
 document.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -426,10 +277,6 @@ document.addEventListener("keydown", (event) => {
   const typing = event.target.closest?.("input, select, textarea");
   if (typing) {
     if (event.key === "Escape") event.target.blur();
-    return;
-  }
-  if (reviewKey(event)) {
-    event.preventDefault();
     return;
   }
   const key = event.key;
@@ -441,32 +288,9 @@ document.addEventListener("keydown", (event) => {
     window.location.href = VIEW_KEYS[key];
   } else if (key === "r") {
     press(["rerun"]);
-  } else if (key === "s" && !filtersForm()) {
-    window.location.href = "/setup/";
+  } else if (key === "x") {
+    press(["stop"]);
   } else {
-    return;
-  }
-  event.preventDefault();
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
-  if (document.querySelector("dialog[open]")) return;
-  const typing = event.target.closest?.("input, select, textarea");
-  if (typing) return;
-  if (!filtersForm()) return; // the list page's own keys
-  const key = event.key;
-  if (key === "j" || key === "n" || key === "ArrowDown") {
-    step(1);
-  } else if (key === "k" || key === "p" || key === "ArrowUp") {
-    step(-1);
-  } else if (key === "/") {
-    document.getElementById("q")?.focus();
-  } else if (key === "s") {
-    window.location.href = "/setup/";
-  } else if (key === "Enter") {
-    press(["open"]);
-  } else if (!(key in ACTION_KEYS && press(ACTION_KEYS[key]))) {
     return;
   }
   event.preventDefault();

@@ -7,7 +7,6 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
 import os
-import webbrowser
 from pathlib import Path
 
 from platformdirs import user_cache_dir
@@ -42,7 +41,6 @@ def desktop_state(config_path, activity=None):
     state = AppState(
         config_path,
         editors=desktop_editors(),
-        open_url=webbrowser.open,
         show_folder=show_in_file_browser,
         demo=DemoCourse(user_cache_dir("birdwatcher", appauthor=False)),
         keys=system_key_store(),

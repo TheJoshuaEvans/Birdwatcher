@@ -163,7 +163,6 @@ class AppState:
             ignores, link cache, verdicts, activity log) sit beside it.
         editors (Mapping[str, Editor]): The editors on offer, by id; each has
             name, available, opens_at_line and open(path, line).
-        open_url (Callable[[str], object]): Opens an address in a browser.
         show_folder (Callable[[Path], object]): Shows a folder in the file
             browser.
         demo (DemoCourse): The demo course (core.demo.DemoCourse).
@@ -199,7 +198,6 @@ class AppState:
         config_path,
         *,
         editors,
-        open_url,
         show_folder,
         demo,
         keys,
@@ -228,7 +226,6 @@ class AppState:
         self.keys = keys
         self.environ = environ
         self.send_chat = send_chat
-        self._open_url = open_url
         self._show_folder = show_folder
         self._check = check or partial(
             check_with_every_check, link_cache=self._beside(LINK_CACHE_FILE)
@@ -785,16 +782,6 @@ class AppState:
         if not editor.opens_at_line and line > 1:
             return Notice(f"{editor.name} opens files at the top: look at line {line}.")
         return Notice(f"Opened {path} in {editor.name}.", INFO)
-
-    def open_url(self, url):
-        """
-        Open an address in the browser.
-
-        Args:
-            url (str): The address.
-        """
-        _log.info("opened %s", url, extra=activity(OPEN))
-        self._open_url(url)
 
     # The activity log
 

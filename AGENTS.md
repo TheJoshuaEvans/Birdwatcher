@@ -14,7 +14,7 @@ birdwatcher/
   checks/                    one module per check, and the ALL_CHECKS registry
   session/                   the application without a user interface:
                              CourseSession (course.py), the views of its
-                             findings (view.py, grouping.py, rows.py, pages.py),
+                             findings (view.py, rows.py, pages.py),
                              AI settings (ai.py), AppState (app.py), a course
                              watched read-only (watch.py)
   ui/                        console output for `check`, desktop integrations
@@ -57,7 +57,7 @@ Tests lock in inputs, outputs and side effects, never internals. Anything the us
 ## The web app
 
 - **Django is configured in code** (`ui/web/site.py`): no database, a new secret key each launch, requests only for `127.0.0.1` and `localhost` (which keeps other sites' pages out through DNS tricks), a CSRF token on every POST. `site.django_settings(dev)` holds both modes; tests check that the shipped one has no debug mode.
-- **htmx, no build step.** htmx and Mermaid are vendored in `static/web/` (with Mermaid's licence beside it), so the app works offline. An action answers with out-of-band notices and an `HX-Trigger` event (`findings-changed`, with the finding to select, or `status-changed`); the parts of the page that depend on it listen for the event and fetch themselves again. The status strip polls only while a check or an AI question runs.
+- **htmx, no build step.** htmx and Mermaid are vendored in `static/web/` (with Mermaid's licence beside it), so the app works offline. An action answers with out-of-band notices and an `HX-Trigger` event (`findings-changed` or `status-changed`); the parts of the page that depend on it listen for the event and fetch themselves again. The status strip polls only while a check or an AI question runs.
 - **Course text is never trusted.** Templates escape everything by default; never mark course text `|safe`. Course pages shown as HTML (Pages) are rendered by `ui/web/render.py` and cleaned by nh3, which drops `id` attributes (they could clobber the page's own elements); headings get kramdown's ids from `checks.anchors.heading_id`.
 - **API keys are never rendered**, not even masked; tests read the raw HTML for them.
 - **Developer mode** (`uv run birdwatcher --dev`) restarts the server when Python changes and reloads open pages when a template or static file does. Without it, WhiteNoise indexes the static files when the server starts: restart after editing CSS or JavaScript.
@@ -65,9 +65,8 @@ Tests lock in inputs, outputs and side effects, never internals. Anything the us
 Traps, as measured:
 
 - A context processor must not take notices: a fragment would swallow notices meant for the page. Views that show notices take them (`context.take_notices()`).
-- A listener that must run before htmx's own (setting the selection before the list fetches itself again) listens in the capture phase.
 - `scrollIntoView` scrolls every scrolling ancestor, the window included; scroll the pane itself (`centerIn` in `app.js`).
-- Class names are global: before adding one, search `app.css` and the templates for it (`.note`, `.count`, `.message` and `.empty` already have rules), or scope the new rule under its page's class.
+- Class names are global: before adding one, search `app.css` and the templates for it (`.note`, `.count`, `.where` and `.empty` already have rules), or scope the new rule under its page's class.
 - Grid columns that hold long text need `minmax(0, 1fr)`, or they grow past the window.
 - On Windows a second server can bind a port already in use when `SO_REUSEADDR` is set: the server leaves it off there (`server._ThreadingServer`).
 - tkinter's folder picker needs a main thread, which a request's thread is not: it runs in its own process (`ui/pick_folder.py`).

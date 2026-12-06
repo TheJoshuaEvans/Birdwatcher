@@ -39,7 +39,7 @@ uv run birdwatcher check --list-checks
 uv run birdwatcher mcp                # serve an AI assistant (see Using Birdwatcher from an AI assistant)
 ```
 
-The rail on the left of every page leads to the views: **Home** (`h`), **Review** (`v`), **Pages** (`g`), **All** (`l`), **Activity** (`t`) and **Setup** (`s`). The bar along the top names the course (with DEMO for the demo), shows a check or an AI question while it runs, with its progress and a **Stop** button (`x`), and has **Check again** (`r`) and **Ask sites afresh**, which checks again asking every web site anew instead of reusing the day's answers. Findings appear as each check finishes, so the quick checks show at once while a slow one is still running; when checking again, each check's previous findings stay until its new results arrive. Light and dark follow your system unless the setup page says otherwise.
+The rail on the left of every page leads to the views: **Home** (`h`) and **Pages** (`g`) at the top, **Activity** (`t`) and **Setup** (`s`) at the bottom. The bar along the top names the course (with DEMO for the demo), shows a check or an AI question while it runs, with its progress and a **Stop** button (`x`), and has **Check again** (`r`) and **Ask sites afresh**, which checks again asking every web site anew instead of reusing the day's answers. Findings appear as each check finishes, so the quick checks show at once while a slow one is still running; when checking again, each check's previous findings stay until its new results arrive. Light and dark follow your system unless the setup page says otherwise.
 
 ### Setup
 
@@ -51,65 +51,32 @@ Under **Your data**, **Delete the log** deletes the activity log, and **Reset se
 
 ### Home
 
-What is left to do in the course: how many findings need a look, **quick wins** (the checks with the most suggested fixes ready, at least three, each with **Fix all**, after a confirmation), the findings by check, and the pages with the most to fix. **Start reviewing** goes through them one at a time.
-
-### Review
-
-One finding at a time, as a card: the check, the file and line, the message, and the line itself with the problem marked, or the suggested fix as a before and after. **Up next** lists what follows.
-
-| Key | Does |
-|---|---|
-| `f` | **Fix**: apply the suggested fix, then check again |
-| `a` | **Add to dictionary**: for a spelling finding, add the word to the course's `cspell.json`, so it is never reported again |
-| `m` | **Ask AI**: for a spelling error, ask the AI model whether the word is a typo or a word to keep |
-| `i` | **Ignore…**: set the finding aside, with an optional reason |
-| `s` or → | **Skip**: come back to it later |
-| ← | **Back**: undo the last fix, ignore or skip |
-| `o` | **Open in editor** at the finding's line |
-| `p` | **See it on its page**, in Pages |
-
-When the last finding is done, Review says so: inbox zero.
+What is left to do in the course: how many findings need a look, **quick wins** (the checks with the most suggested fixes ready, at least three, each with **Fix all**, after a confirmation), the findings by check, and the pages with the most to fix. Each opens in Pages, where the findings are; **Open the pages** (`g`) starts at the page with the most to fix.
 
 ### Pages
 
 The course as its readers see it. Pick a page from the tree on the left (the box above it finds a page by name; each file shows how many findings it has). The page is shown as the published site shows it: headings, tables of contents for a `[TOC]` line, footnotes linked both ways, and Mermaid diagrams. Every block with a finding is coloured by its worst one, with its notes in the margin beside it: each note has the buttons for what can be done with it (**Fix**, **Undo**, **Clear**, **Ignore**, **Stop ignoring**, **Add word**, **Ask AI**, **Open**).
 
-The chips above the page show or hide errors, warnings and info, and fixed and ignored findings, as in All. A minimap beside the page marks where its notes are (click it to jump there), and the arrow buttons, or `n` and `p`, step to the next and previous note. **View on site** (`w`) opens the page on the published site.
-
-### All
-
-Every finding in one list, beside the selected finding's detail. The **chips** show or hide errors, warnings and info (each with how many; Birdwatcher remembers the choice, and starts with errors and warnings) and fixed and ignored findings. The **Find** box (`/`) shows only findings whose file, message or check contains the text, as you type (`F401`, `Lab05`, `lanecc`...). **By check** and **By folder** group the list. Selecting a group shows a summary of its findings and every finding in it, with **Fix all** and **Ask AI** for the group. **Clear fixes** forgets every fixed finding of the course.
-
-| Key | Does |
-|---|---|
-| `j` / `k`, `n` / `p`, ↓ / ↑ | Select the next or previous finding |
-| Enter or `o` | Open the file at the finding's line in your editor (a folder finding shows the folder) |
-| `f` | Fix the finding, or every fixable finding in the selected group, after a confirmation. A fix that fails (its line changed since the check) is skipped and listed; the rest still apply |
-| `u` / `c` | For a fixed finding: undo the fix, or clear it from the list (the file keeps the fix) |
-| `e` / `w` | For a fixed finding: view the fixed line in your editor, or the section a fixed link leads to on the published site |
-| `i` | Ignore the finding, or stop ignoring it |
-| `a` | Add a spelling finding's word to the course's dictionary |
-| `m` | Ask the AI about a spelling error, or about the group's spelling errors that have no verdict yet, after showing the cost |
-| `x` | Stop a running check or AI question |
+The **chips** above the page show or hide errors, warnings and info (each with how many; Birdwatcher remembers the choice, and starts with errors and warnings) and fixed and ignored findings. A minimap beside the page marks where its notes are (click it to jump there), and the arrow buttons, or `n` and `p`, step to the next and previous note. **View on site** (`w`) opens the page on the published site. When the page has spelling errors the AI has not judged yet, **Ask AI about N spelling errors** asks about them all at once, after showing what it would take.
 
 ### Fixing
 
-When a check knows the fix, the finding shows it as a before and after. Fixing edits the lines shown and nothing else (usually one; moving a language label onto its code block changes two, all or nothing), then checks again. Fixed findings stay in the list, marked FIXED, with the change and whether the re-check still reports the problem, so you can confirm each fix in your editor or on the site and undo it if it is wrong. Birdwatcher remembers fixed findings per course folder, in `fixes.json` next to its settings, until you clear them. Birdwatcher never commits; `git diff` shows every change it made.
+When a check knows the fix, the finding shows it as a before and after. Fixing edits the lines shown and nothing else (usually one; moving a language label onto its code block changes two, all or nothing), then checks again. Fixed findings stay on their page, marked FIXED with the change (the **Fixed** chip shows them), so you can confirm each fix in your editor or on the site and undo it if it is wrong; **Open** on a fixed note opens the fixed line. Birdwatcher remembers fixed findings per course folder, in `fixes.json` next to its settings, until you clear them. Birdwatcher never commits; `git diff` shows every change it made.
 
 ### Ignoring
 
-Any finding can be ignored, with an optional reason ("kept for last term's students"). Ignored findings leave the list (the **Ignored** chip shows them again, with their reasons) and can be brought back. Ignores are remembered per course folder in `ignored.json` next to the settings. An ignore matches a finding by its check, file and message rather than its line, so it still applies after lines are added or removed above it.
+Any finding can be ignored, with an optional reason ("kept for last term's students"). Ignored findings leave their page (the **Ignored** chip shows them again, with their reasons) and can be brought back. Ignores are remembered per course folder in `ignored.json` next to the settings. An ignore matches a finding by its check, file and message rather than its line, so it still applies after lines are added or removed above it.
 
 ### Asking the AI
 
-**You decide when the AI model is used.** Birdwatcher never sends anything to a model on its own: checking a course, opening a finding and fixing all work without one. A model is asked only when you press **Ask AI** (`m`).
+**You decide when the AI model is used.** Birdwatcher never sends anything to a model on its own: checking a course, opening a finding and fixing all work without one. A model is asked only when you press **Ask AI**.
 
 The spelling check knows its dictionaries, not your course: it flags names, terms and code words. When it has exactly one suggestion (a warning) or the word is British (info), it offers the fix itself. The rest are **errors**: words with several suggestions or none, which only judgement can settle. The AI is asked about those errors only, never about a finding that already has a fix. Asking sends the flagged word, with the line it is on, to the model chosen on the **AI model** tab, which answers with a verdict:
 
 - **typo**, with the correction. In prose, the correction becomes the finding's fix, shown as a before and after like any other (**AI fix**): Fix applies it, and Undo takes it back. In code, or inside a longer name, no fix is offered, because renaming one use of a name could break the code; fix it by hand.
 - **keep**: the word is spelled as meant (a name, a technical term, a word from code), and **Add to dictionary** adds it to the course's `cspell.json`.
 
-Each verdict shows its reason and the model that gave it. A verdict belongs to a word in its line, not to the word: the same misspelling can mean different things in different places, so each line gets its own verdict, and editing a line clears its verdict (ask again about the new wording). For a group in All (the Spelling check, a folder, a file), **Ask AI** first shows what asking will cost: how many errors (each is asked about, even when the same line appears in several places), in how many requests (40 each), and roughly how many tokens. Models that think before they answer use several times more; the notice afterwards gives the real count. Only errors without a verdict are asked about, so asking twice never pays twice. Verdicts are remembered per course folder, in `spelling-verdicts.json` next to the settings; asking about a single finding again gives a second opinion.
+Each verdict shows its reason and the model that gave it. A verdict belongs to a word in its line, not to the word: the same misspelling can mean different things in different places, so each line gets its own verdict, and editing a line clears its verdict (ask again about the new wording). For a whole page, **Ask AI about N spelling errors** first shows what asking will cost: how many errors (each is asked about, even when the same line appears in several places), in how many requests (40 each), and roughly how many tokens. Models that think before they answer use several times more; the notice afterwards gives the real count. Only errors without a verdict are asked about, so asking twice never pays twice. Verdicts are remembered per course folder, in `spelling-verdicts.json` next to the settings; asking about a single finding again gives a second opinion.
 
 While the model is asked, the top bar says so: the model, the request being waited for ("request 2 of 3") and a running clock. A request can take a minute or more with a thinking model. **Stop** (`x`) stops asking after the request already sent. When a model fails on its own (it answers without text, the provider has an error, or it takes too long), that request is sent once more, since a router may pick another model; failing again, it is skipped and asking carries on. A refused key, a rate limit or an unreachable provider stops asking. Afterwards the group's summary keeps the outcome: verdicts on how many words, the tokens and time, anything skipped or stopped, and how many words still have no verdict.
 
@@ -276,7 +243,7 @@ Requires [uv](https://docs.astral.sh/uv/), which installs Python 3.12 itself: `u
 |---|---|
 | `birdwatcher/core/` | Findings and fixes, the check interface, running checks over a course folder, the saved settings, a course's word list, asking web sites about links, the demo download, talking to chat completion APIs (`core/ai.py`), the activity log and its events. No user interface code. |
 | `birdwatcher/checks/` | One module per check, and the registry of all checks; `checks/words/` holds the built-in spelling word lists. |
-| `birdwatcher/session/` | The application without a user interface: a course's findings and what is done with them (checking in the background, fixing, ignoring, asking the AI), the views of them (filters, groups, the review queue, pages in blocks), the settings around them, and a course watched read-only as its files change (`session/watch.py`, for the MCP server). |
+| `birdwatcher/session/` | The application without a user interface: a course's findings and what is done with them (checking in the background, fixing, ignoring, asking the AI), the views of them (filters, the overview, pages in blocks), the settings around them, and a course watched read-only as its files change (`session/watch.py`, for the MCP server). |
 | `birdwatcher/ui/` | The web app (`ui/web/`: Django configured in code, views, templates, static files, the server and its terminal), the MCP server (`ui/mcp/`), console output for `birdwatcher check`, and desktop integrations (the editors, the folder picker, the keyring). |
 | `tools/` | Development scripts, such as refreshing the built-in word lists. |
 

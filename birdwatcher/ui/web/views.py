@@ -1,6 +1,6 @@
 """
 The web app's pages: the setup page (the course, the editor, the theme, the
-demo, resetting) and the findings page.
+demo, resetting) and the health check.
 
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """

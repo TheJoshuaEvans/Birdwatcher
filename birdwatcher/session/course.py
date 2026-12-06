@@ -35,7 +35,6 @@ from birdwatcher.session.rows import FIXED, IGNORED, OPEN, Row, row_order
 
 _log = logging.getLogger(__name__)
 
-CONTEXT_LINES = 6  # source lines shown above and below a finding
 INFO, WARNING, ERROR = "info", "warning", "error"  # Notice levels
 GONE = "That finding is no longer in the list; it may have changed. Look again."
 
@@ -125,25 +124,9 @@ class Status:
 
 
 @dataclass(frozen=True)
-class Excerpt:
-    """
-    The lines around a finding.
-
-    Attributes:
-        first (int): The number of the first line shown.
-        lines (tuple[str, ...]): The lines, in order.
-        line (int): The finding's line.
-    """
-
-    first: int
-    lines: tuple
-    line: int
-
-
-@dataclass(frozen=True)
 class FixAllReport:
     """
-    How fixing every finding in a branch went.
+    How fixing several findings at once went.
 
     Attributes:
         fixed (int): Findings fixed.
@@ -157,30 +140,6 @@ class FixAllReport:
     failures: tuple = ()
 
 
-@dataclass(frozen=True)
-class AskReport:
-    """
-    How asking the AI model about a branch's spelling errors went.
-
-    Attributes:
-        answered (int): Errors with a verdict afterwards.
-        asked (int): Errors asked about.
-        tokens (int): Tokens used, sent and received.
-        seconds (float): How long it took.
-        failures (tuple[str, ...]): Requests skipped, and why.
-        stopped (bool): Whether it was stopped before every request was sent.
-        error (str | None): Why asking stopped early, if it did.
-    """
-
-    answered: int
-    asked: int
-    tokens: int
-    seconds: float
-    failures: tuple = ()
-    stopped: bool = False
-    error: str | None = None
-
-
 class CourseSession:
     """
     A course's findings, kept up to date, and what can be done with them.
@@ -188,8 +147,7 @@ class CourseSession:
     Checks run in the background: start_check returns at once, and status()
     tells how the run is going. A new run stops any run still going, and only
     the newest run's results are kept. While a run goes, the previous run's
-    findings stay, marked as from an earlier check (is_stale) until their
-    check finishes again; a stopped run keeps the findings of the checks it
+    findings stay until their check finishes again; a stopped run keeps the findings of the checks it
     finished and of the earlier run for the rest.
 
     Fixes, ignores and AI verdicts are kept in files (per course folder) and
@@ -265,7 +223,6 @@ class CourseSession:
         self._verdict_keys, self._ai_fixes = {}, {}
         self._asking = None  # {"model", "done", "total", "started"} while asking
         self._ask_stop = threading.Event()
-        self._reports = {}  # group key -> [FixAllReport | None, AskReport | None]
 
     # Background work
 
@@ -540,40 +497,6 @@ class CourseSession:
                 return {}
             return {result.check.id: result.check.title for result in self._run.results}
 
-    def is_stale(self, finding):
-        """
-        Whether a finding comes from an earlier run: its check has not
-        finished in the run going now, or did not in the last (stopped) run.
-
-        Args:
-            finding (Finding): A finding of the latest results.
-
-        Returns:
-            bool: True for a finding from an earlier run.
-        """
-        with self._lock:
-            return finding.check in self._stale
-
-    def still_reported(self, finding):
-        """
-        Whether the latest results still report a fixed finding's problem
-        (same check, file and line).
-
-        Args:
-            finding (Finding): A fixed finding.
-
-        Returns:
-            bool | None: The answer, or None before any results.
-        """
-        with self._lock:
-            if self._run is None:
-                return None
-            return any(
-                (other.check, other.path, other.line)
-                == (finding.check, finding.path, finding.line)
-                for other in self._run.findings
-            )
-
     def verdict(self, finding):
         """
         The AI's verdict on a spelling finding's word in its line.
@@ -618,25 +541,6 @@ class CourseSession:
         """
         return self._send_chat is not None and row.is_open and asks_ai(row.finding)
 
-    def excerpt(self, finding):
-        """
-        The lines around a finding (CONTEXT_LINES each side).
-
-        Args:
-            finding (Finding): A finding.
-
-        Returns:
-            Excerpt | None: The lines, or None for a finding about a whole file
-                or a file that is gone.
-        """
-        source = self.course_dir / finding.path
-        if finding.line is None or not source.is_file():
-            return None
-        lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
-        first = max(1, finding.line - CONTEXT_LINES)
-        last = min(len(lines), finding.line + CONTEXT_LINES)
-        return Excerpt(first, tuple(lines[first - 1 : last]), finding.line)
-
     # Changing things
 
     def fix(self, finding_id):
@@ -667,14 +571,13 @@ class CourseSession:
         self.start_check()
         return Notice(f"Fixed {finding.path}, line {finding.fix.line}.")
 
-    def fix_all(self, finding_ids, group_key):
+    def fix_all(self, finding_ids):
         """
         Apply the fixes of open findings, skipping any that fail, record them,
-        and check once; the report is kept for the branch.
+        and check once.
 
         Args:
             finding_ids (Sequence[str]): The findings.
-            group_key (tuple[str, ...]): The branch they are in (Group.key).
 
         Returns:
             FixAllReport: How it went.
@@ -704,7 +607,6 @@ class CourseSession:
             report = FixAllReport(
                 len(findings) - len(failures), len(findings), tuple(failures)
             )
-            self._reports.setdefault(tuple(group_key), [None, None])[0] = report
         self.start_check()
         return report
 
@@ -757,14 +659,6 @@ class CourseSession:
             self._fixed.remove(entry)
             self._save_fixed()
         return Notice("Cleared the fix from the list; the file keeps it.")
-
-    def clear_all(self):
-        """Forget every fixed finding of the course, leaving the files as they
-        are."""
-        with self._lock:
-            _log.info("cleared all %d fixes", len(self._fixed), extra=activity(FIX))
-            self._fixed = []
-            self._save_fixed()
 
     def _save_fixed(self):
         self._changed()
@@ -848,6 +742,28 @@ class CourseSession:
 
     # Asking the AI
 
+    def unasked(self, path):
+        """
+        A file's open spelling errors the AI could be asked about and has no
+        verdict on yet.
+
+        Args:
+            path (str): The file, relative to the course folder.
+
+        Returns:
+            list[str]: Their finding ids, in line order; empty when the AI
+                cannot be asked here.
+        """
+        rows = [
+            row
+            for row in self.rows()
+            if row.finding.path == path
+            and self.can_ask(row)
+            and self.verdict(row.finding) is None
+        ]
+        rows.sort(key=lambda row: row.finding.line or 0)
+        return [row.finding.id for row in rows]
+
     def _askable(self, finding_ids):
         wanted = set(finding_ids)
         return [
@@ -868,17 +784,15 @@ class CourseSession:
         """
         return estimate(questions_for(self.course_dir, self._askable(finding_ids)))
 
-    def ask_ai(self, finding_ids, connection, group_key=None):
+    def ask_ai(self, finding_ids, connection):
         """
         Ask the AI model about open spelling findings' words, in the
         background (spelling_triage.triage). The verdicts are kept and saved;
-        a notice reports them, and with a group_key, a report is kept for the
-        branch.
+        a notice reports them.
 
         Args:
             finding_ids (Sequence[str]): The findings.
             connection (Connection): The model to ask (core.ai.connect).
-            group_key (tuple[str, ...] | None): The branch asked about, if any.
 
         Returns:
             Notice | None: That asking started, or why it cannot (ERROR); None
@@ -913,12 +827,10 @@ class CourseSession:
             ", ".join(question.word for question in questions),
             extra=activity(AI),
         )
-        self._spawn(
-            self._ask_in_background, connection, questions, findings, group_key, stop
-        )
+        self._spawn(self._ask_in_background, connection, questions, findings, stop)
         return Notice(f"Asking {connection.model} about {count}…")
 
-    def _ask_in_background(self, connection, questions, findings, group_key, stop):
+    def _ask_in_background(self, connection, questions, findings, stop):
         def ask(messages):
             return self._send_chat(connection, messages)
 
@@ -936,11 +848,10 @@ class CourseSession:
             self._notify(f"Could not ask the AI: {error}", ERROR)
             return
         with self._lock:
-            self._asked(findings, result, group_key)
+            self._asked(findings, result)
 
-    def _asked(self, findings, result, group_key):
+    def _asked(self, findings, result):
         self._changed()
-        seconds = self._monotonic() - self._asking["started"]
         self._asking = None
         for verdict in result.verdicts.values():
             _log.info(
@@ -963,30 +874,6 @@ class CourseSession:
             if result.unanswered:
                 report += f" No answer about: {', '.join(result.unanswered)}."
             self._notify(report, WARNING if result.unanswered else INFO)
-        if group_key is not None:
-            self._reports.setdefault(tuple(group_key), [None, None])[1] = AskReport(
-                answered,
-                len(findings),
-                tokens,
-                seconds,
-                tuple(result.failures),
-                result.stopped,
-                result.error,
-            )
-
-    def reports(self, group_key):
-        """
-        The latest reports kept for a branch.
-
-        Args:
-            group_key (tuple[str, ...]): The branch (Group.key).
-
-        Returns:
-            tuple[FixAllReport | None, AskReport | None]: Its fix-all and
-                ask-AI reports, if any.
-        """
-        with self._lock:
-            return tuple(self._reports.get(tuple(group_key), (None, None)))
 
 
 def _describe(finding):

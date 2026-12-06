@@ -5,7 +5,7 @@ whether it is the demo) and the status strip in the top bar.
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
-from birdwatcher.ui.web.findings import status_context
+from birdwatcher.ui.web.actions import status_context
 from birdwatcher.ui.web.site import app_state
 
 
@@ -13,7 +13,7 @@ def shell(request):
     """
     Django context processor: `course` (None while no course is open, else
     its name, path and whether it is the demo) and, with a course open, the
-    status strip's context (findings.status_context).
+    status strip's context (actions.status_context).
     """
     state = app_state()
     if state is None or state.session is None:

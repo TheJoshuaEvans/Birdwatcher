@@ -239,22 +239,20 @@ def test_a_running_check_reports_its_progress_and_can_be_stopped(tmp_path):
     assert not session.stop()  # nothing left to stop
 
 
-def test_a_rerun_keeps_earlier_findings_marked_until_their_check_finishes(tmp_path):
+def test_a_rerun_keeps_earlier_findings_until_their_check_finishes(tmp_path):
     checks = Checks(slow=[SLOW])
     session = checked(make_session(tmp_path, checks))
     checks.gate.clear()
     checks.slow = []
     session.start_check()
     wait_until(lambda: session.status().progress is not None)
-    [slow_row] = [row for row in session.rows() if row.finding == SLOW]
-    assert session.is_stale(slow_row.finding)
+    assert SLOW in [row.finding for row in session.rows()]
     checks.gate.set()
     assert session.wait(WAIT)
     assert rows_of(session) == [("Broken link.", OPEN)]
-    assert not session.is_stale(BROKEN)
 
 
-def test_a_stopped_run_leaves_the_unfinished_checks_findings_marked(tmp_path):
+def test_a_stopped_run_keeps_the_unfinished_checks_findings(tmp_path):
     checks = Checks(slow=[SLOW])
     session = checked(make_session(tmp_path, checks))
     checks.gate.clear()
@@ -262,8 +260,7 @@ def test_a_stopped_run_leaves_the_unfinished_checks_findings_marked(tmp_path):
     wait_until(lambda: session.status().progress is not None)
     session.stop()
     assert session.wait(WAIT)
-    assert session.is_stale(SLOW)
-    assert not session.is_stale(BROKEN)
+    assert {BROKEN, SLOW} <= {row.finding for row in session.rows()}
 
 
 def test_a_new_run_stops_the_one_it_replaces(tmp_path):
@@ -301,15 +298,6 @@ def test_a_hard_refresh_asks_web_sites_afresh(tmp_path):
     assert checks.fresh == [False, True]
 
 
-def test_an_excerpt_shows_the_lines_around_a_finding(tmp_path):
-    session = checked(make_session(tmp_path))
-    excerpt = session.excerpt(BROKEN)
-    assert (excerpt.first, excerpt.line) == (1, 3)
-    assert excerpt.lines == ("one", "two", "the broken line", "four")
-    whole_file = Finding("links", Severity.INFO, "docs/A.md", None, "w")
-    assert session.excerpt(whole_file) is None
-
-
 # Fixing
 
 
@@ -322,16 +310,8 @@ def test_fixing_changes_the_file_records_the_fix_and_checks_again(tmp_path):
     assert session.wait(WAIT)
     assert "the fixed line" in page(session.course_dir)
     assert rows_of(session) == [("Broken link.", FIXED)]
-    assert session.still_reported(BROKEN) is False
     again = checked(make_session(tmp_path, checks, course=session.course_dir))
     assert rows_of(again) == [("Broken link.", FIXED)]  # the fix log is kept
-
-
-def test_a_fixed_finding_still_reported_says_so(tmp_path):
-    session = checked(make_session(tmp_path))
-    session.fix(BROKEN.id)
-    assert session.wait(WAIT)
-    assert session.still_reported(BROKEN) is True
 
 
 def test_a_fix_that_no_longer_applies_is_refused(tmp_path):
@@ -361,13 +341,9 @@ def test_clearing_forgets_fixes_but_keeps_the_files(tmp_path):
     session.clear(BROKEN.id)
     assert rows_of(session, FIXED) == []
     assert "the fixed line" in page(session.course_dir)
-    session.fix(BROKEN.id)  # reported again, since the check still finds it
-    assert session.wait(WAIT)
-    session.clear_all()
-    assert rows_of(session, FIXED) == []
 
 
-def test_fixing_a_branch_fixes_what_it_can_and_keeps_a_report(tmp_path):
+def test_fixing_several_fixes_what_it_can_and_checks_once(tmp_path):
     other = Finding(
         "links", Severity.ERROR, "docs/B.md", 2, "Other.", Fix(2, "beta line", "b")
     )
@@ -376,13 +352,10 @@ def test_fixing_a_branch_fixes_what_it_can_and_keeps_a_report(tmp_path):
     )
     checks = Checks([BROKEN, other, gone])
     session = checked(make_session(tmp_path, checks))
-    key = ("check", LINKS_TITLE)
-    report = session.fix_all([BROKEN.id, other.id, gone.id], key)
+    report = session.fix_all([BROKEN.id, other.id, gone.id])
     assert (report.fixed, report.total) == (2, 3)
     assert [finding for finding, _ in report.failures] == [gone]
     assert session.wait(WAIT)
-    assert session.reports(key) == (report, None)
-    assert session.reports(("check", "another")) == (None, None)
     assert len(checks.stops) == 2  # one check for the whole batch
 
 
@@ -453,15 +426,19 @@ def test_asking_the_ai_keeps_verdicts_and_the_fixes_they_decide(tmp_path):
     assert again.verdict(SCKIT).correction == "scikit"  # the verdicts are kept
 
 
-def test_asking_about_a_branch_keeps_a_report_for_it(tmp_path):
+def test_a_files_unasked_errors_are_those_without_a_verdict(tmp_path):
     chat = FakeChat({"sckit": "scikit"})
-    session = checked(make_session(tmp_path, Checks([SCKIT, SONET]), chat))
-    key = ("check", "Spelling")
-    session.ask_ai([SCKIT.id, SONET.id], connection(), key)
+    session = checked(make_session(tmp_path, Checks([BROKEN, SCKIT, SONET]), chat))
+    assert session.unasked("docs/S.md") == [SCKIT.id, SONET.id]
+    assert session.unasked("docs/A.md") == []  # a broken link is not asked about
+    session.ask_ai([SCKIT.id], connection())
     assert session.wait(WAIT)
-    _, report = session.reports(key)
-    assert (report.answered, report.asked) == (1, 2)
-    assert report.tokens == 150
+    assert session.unasked("docs/S.md") == [SONET.id]
+
+
+def test_without_a_way_to_chat_a_file_has_nothing_to_ask(tmp_path):
+    session = checked(make_session(tmp_path, Checks([SCKIT])))
+    assert session.unasked("docs/S.md") == []
 
 
 def test_asking_shows_progress_and_can_be_stopped(tmp_path):
@@ -536,7 +513,7 @@ def test_what_a_session_does_is_activity(tmp_path):
         assert session.wait(WAIT)
         session.fix(BROKEN.id)
         assert session.wait(WAIT)
-        session.clear_all()
+        session.clear(BROKEN.id)
         session.ignore(SECOND.id, "on purpose")
         session.unignore(SECOND.id)
         session.ask_ai([SCKIT.id], connection())
@@ -548,7 +525,7 @@ def test_what_a_session_does_is_activity(tmp_path):
         (CHECK, "3 findings"),
         (FIX, "fixed docs/A.md"),
         (UNDO, "undid docs/A.md"),
-        (FIX, "cleared all"),
+        (FIX, "cleared the fix of"),
         (IGNORE, "ignored links docs/B.md"),
         (IGNORE, "un-ignored links docs/B.md"),
         (AI, f"asking {AI_MODEL}"),

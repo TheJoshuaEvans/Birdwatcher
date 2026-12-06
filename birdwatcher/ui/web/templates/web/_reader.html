@@ -7,7 +7,24 @@
     <span class="muted mono small">{{ folder }}</span>
     <span class="muted">{{ notes|length }} note{{ notes|length|pluralize }}</span>
     {% if site_url %}<a class="button small" data-act="view-site" href="{{ site_url }}" target="_blank" rel="noopener noreferrer" title="{{ site_url }} (w)">View on site ↗</a>{% endif %}
+    {% if unasked %}<button type="button" class="small" data-open-dialog="ask-dialog">Ask AI about {{ unasked }} spelling error{{ unasked|pluralize }}</button>{% endif %}
   </div>
+  {% if unasked %}
+  <dialog id="ask-dialog" class="dialog">
+    <form hx-post="{% url 'act-ask' %}" hx-vals='{"page": "{{ page|escapejs }}"}' hx-swap="none" hx-on::after-request="this.closest('dialog').close()">
+      <h2>Ask the AI about {{ unasked }} spelling error{{ unasked|pluralize }}?</h2>
+      {% if ai_problem %}
+      <p class="field-problem">{{ ai_problem }}</p>
+      {% else %}
+      <p>That is {{ estimate.requests }} request{{ estimate.requests|pluralize }} to <strong>{{ model }}</strong>, about {{ estimate.tokens }} tokens sent and received (thinking models use several times more).</p>
+      {% endif %}
+      <div class="actions">
+        {% if not ai_problem %}<button type="submit" class="primary">Ask</button>{% endif %}
+        <button type="button" data-close-dialog>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
   <form class="chips" method="get" action="/pages/" data-autosubmit aria-label="Show">
     <input type="hidden" name="page" value="{{ page }}">
     <input type="hidden" name="filters" value="1">

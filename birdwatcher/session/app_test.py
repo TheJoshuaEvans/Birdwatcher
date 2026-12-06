@@ -78,7 +78,6 @@ class Desktop:
     """The fakes an AppState is made with, kept for the test to look at."""
 
     editors: dict
-    urls: list = field(default_factory=list)
     folders: list = field(default_factory=list)
     keys: dict = field(default_factory=dict)
 
@@ -108,7 +107,6 @@ def make_state(
     state = AppState(
         tmp_path / "settings" / "config.json",
         editors=desktop.editors,
-        open_url=desktop.urls.append,
         show_folder=desktop.folders.append,
         demo=demo or FakeDemo(tmp_path / "cache"),
         keys=memory_key_store(desktop.keys),
@@ -582,24 +580,16 @@ def test_a_cancelled_or_missing_folder_picker_is_explained(tmp_path):
     assert "Type the path" in problem
 
 
-def test_addresses_open_in_the_browser(tmp_path):
-    state, desktop = make_state(tmp_path)
-    state.open_url("https://example.org/a#b")
-    assert desktop.urls == ["https://example.org/a#b"]
-
-
 def test_what_the_app_does_is_activity(tmp_path):
     with collecting() as feed:
         state, _, course = opened_state(tmp_path)
         state.open_finding(BROKEN)
-        state.open_url("https://example.org/a")
         state.save_key("gemini", SAVED_KEY)
         state.forget_key("gemini")
         state.reset()
     for kind, words in (
         (SETTINGS, f"settings saved: course {course}"),
         (OPEN, "opened"),
-        (OPEN, "https://example.org/a"),
         (KEY, "gemini key was saved"),
         (KEY, "gemini key was forgotten"),
         (SETTINGS, "RESET"),

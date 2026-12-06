@@ -1,6 +1,7 @@
 """
-Contract tests for the web app's Home, Review and Pages views
-(birdwatcher.ui.web.home, review, reader), through Django's test client.
+Contract tests for the web app's Home and Pages views and the rail
+(birdwatcher.ui.web.workspace, templates/web/base.html), through Django's
+test client.
 
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
@@ -10,6 +11,7 @@ import sys
 
 import pytest
 
+from birdwatcher.core.config import load_config
 from birdwatcher.core.findings import Finding, Fix, Severity
 from birdwatcher.session.app import Choice
 from birdwatcher.session.course_test import (
@@ -21,7 +23,7 @@ from birdwatcher.session.course_test import (
     make_course,
 )
 from birdwatcher.session.watch_test import FakeCourse
-from birdwatcher.ui.web.findings_test import NOTE, course_page, key, triggers
+from birdwatcher.ui.web.actions_test import NOTE, course_page, key, triggers
 from birdwatcher.ui.web.views_test import html, settled, text, web
 
 STRAY = [
@@ -35,12 +37,6 @@ STRAY = [
     )
     for n in (1, 2, 4)
 ]
-
-
-def current_card(page):
-    """The finding key the review card is about."""
-    found = re.search(r'data-card="([^"]+)"', html(page))
-    return found and found.group(1)
 
 
 # Home
@@ -97,50 +93,6 @@ def test_home_with_nothing_left_is_quiet(tmp_path):
     assert "All quiet" in text(client.get("/"))
 
 
-# Review
-
-
-def test_review_shows_the_first_finding_with_its_problem_marked(tmp_path):
-    client, _, _, _ = course_page(tmp_path, [SECOND, BROKEN, NOTE])
-    page = client.get("/review/")
-    assert current_card(page) == key(BROKEN)  # errors first
-    assert "<del>the broken line</del>" in html(page)  # the fix, in its line
-    assert "<ins>the fixed line</ins>" in html(page)
-    assert "2 left" in text(page)  # info waits aside
-
-
-def test_review_moves_on_after_an_action(tmp_path):
-    client, state, _, checks = course_page(tmp_path, [BROKEN, SECOND])
-    checks.links = [SECOND]
-    client.post("/act/fix/", {"f": key(BROKEN)})
-    settled(state)
-    card = client.get("/review/card/")
-    assert current_card(card) == key(SECOND)
-    assert "1 done" in text(card)
-
-
-def test_skipped_findings_wait_at_the_end(tmp_path):
-    client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND])
-    card = client.get("/review/card/", {"skip": BROKEN.id})
-    assert current_card(card) == key(SECOND)
-
-
-def test_review_can_be_kept_to_one_check_of_every_severity(tmp_path):
-    client, _, _, _ = course_page(tmp_path, [BROKEN, SCKIT, NOTE])
-    page = client.get("/review/", {"check": "spelling"})
-    assert current_card(page) == key(SCKIT)
-    assert "<mark>sckit</mark>" in html(page)
-    links = client.get("/review/", {"check": "links"})
-    assert "2 left" in text(links)  # the info note too
-
-
-def test_an_empty_review_is_inbox_zero(tmp_path):
-    client, _, _, _ = course_page(tmp_path, [NOTE])
-    page = client.get("/review/")
-    assert current_card(page) is None
-    assert "Inbox zero" in text(page)
-
-
 # Pages
 
 
@@ -189,10 +141,11 @@ def test_pages_have_the_lists_filters_with_counts(tmp_path):
     assert "A note." in with_info
 
 
-def test_the_severities_chosen_on_pages_are_the_lists_too(tmp_path):
-    client, _, _, _ = course_page(tmp_path, [BROKEN, NOTE])
+def test_the_severities_chosen_on_pages_are_remembered(tmp_path):
+    client, state, _, _ = course_page(tmp_path, [BROKEN, NOTE])
     client.get("/pages/", {"page": "docs/B.md", **ALL})
-    assert "A note." in text(client.get("/findings/"))
+    assert load_config(state.config_path).shown_severities == set(Severity)
+    assert "A note." in text(client.get("/pages/", {"page": "docs/B.md"}))
 
 
 def test_moving_between_pages_keeps_the_filters(tmp_path):
@@ -245,18 +198,32 @@ def text_of(body):
     return " ".join(re.sub(r"<[^>]+>", " ", body).split())
 
 
-@pytest.mark.parametrize("address", ["/", "/review/", "/pages/", "/findings/"])
-def test_every_view_has_the_rail(tmp_path, address):
+def rail_links(body):
+    """The rail's links in order, with what sits between its two ends."""
+    rail = re.search(r'<nav class="rail".*?</nav>', body, re.DOTALL).group(0)
+    return re.findall(r'href="([^"]+)"|class="(spacer)"', rail)
+
+
+@pytest.mark.parametrize("address", ["/", "/pages/", "/activity/", "/setup/"])
+def test_every_view_has_the_rail_with_the_aids_at_the_bottom(tmp_path, address):
     client, _, _, _ = course_page(tmp_path, [BROKEN])
-    body = html(client.get(address))
-    for target in (
-        'href="/"',
-        'href="/review/"',
-        'href="/pages/"',
-        'href="/findings/"',
-        'href="/setup/"',
-    ):
-        assert target in body
+    links = [href or spacer for href, spacer in rail_links(html(client.get(address)))]
+    assert links == ["/", "/", "/pages/", "spacer", "/activity/", "/setup/"]
+
+
+@pytest.mark.parametrize("address", ["/review/", "/findings/", "/detail/"])
+def test_the_old_views_are_gone(tmp_path, address):
+    client, _, _, _ = course_page(tmp_path, [BROKEN])
+    assert client.get(address).status_code == 404
+
+
+def test_a_note_shows_its_fix_in_its_line_and_marks_a_word(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN, SCKIT])
+    fixed = html(client.get("/pages/reader/", {"page": "docs/A.md"}))
+    assert "<del>the broken line</del>" in fixed
+    assert "<ins>the fixed line</ins>" in fixed
+    spelled = html(client.get("/pages/reader/", {"page": "docs/S.md"}))
+    assert "<mark>sckit</mark>" in spelled
 
 
 # Every course in Pages
