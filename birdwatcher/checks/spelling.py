@@ -361,11 +361,14 @@ def _verdict(key, known):
     return (Severity.WARNING if len(options) == 1 else Severity.ERROR), options
 
 
+# Kept for the process: the dictionary never changes, and finding a word's
+# neighbours is most of a check's time, every time a course is checked again.
+@cache
 def _suggestions(key):
     """Dictionary words one edit from an unknown word, most common first."""
     checker = _english()
     options = (checker.candidates(key) or set()) - {key}
-    return sorted(options, key=lambda w: (-checker.word_usage_frequency(w), w))
+    return tuple(sorted(options, key=lambda w: (-checker.word_usage_frequency(w), w)))
 
 
 def _message(word, severity, options):
