@@ -632,7 +632,22 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
 
 /* Pages: the course as readers see it */
 
-.pages-view { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+.pages-view { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--tree-width, 300px) minmax(0, 1fr); position: relative; }
+/* The tree's right edge: drag it to change the tree's width (app.js). */
+.tree-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--tree-width, 300px) - 4px);
+  width: 8px;
+  cursor: col-resize;
+  z-index: 4;
+  touch-action: none;
+}
+.tree-edge::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 0.15s; }
+.tree-edge:hover::after, .tree-edge:focus-visible::after, .tree-edge.dragging::after { background: var(--accent); }
+.tree-edge:focus-visible { outline: none; }
+body.resizing-tree { cursor: col-resize; user-select: none; }
 .tree { border-right: 1px solid var(--border); background: var(--surface); overflow: auto; padding: 14px 8px 40px; }
 .tree input { width: calc(100% - 12px); margin: 0 6px 10px; }
 .tree details summary {

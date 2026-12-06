@@ -315,6 +315,30 @@ def test_a_file_opens_in_the_editor_from_its_header(tmp_path):
     assert 'class="notice error"' in html(response)
 
 
+# The tree's width
+
+
+def tree_width(client):
+    found = re.search(
+        r'class="pages-view" style="--tree-width: (\d+)px"', html(client.get("/files/"))
+    )
+    return found and int(found.group(1))
+
+
+def test_the_tree_opens_at_the_width_it_was_dragged_to(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN])
+    assert tree_width(client) is None  # the stylesheet's own width
+    client.cookies["tree_width"] = "420"
+    assert tree_width(client) == 420
+
+
+@pytest.mark.parametrize("value", ["wide", "40", "99999", ""])
+def test_a_width_that_makes_no_sense_is_ignored(tmp_path, value):
+    client, _, _, _ = course_page(tmp_path, [BROKEN])
+    client.cookies["tree_width"] = value
+    assert tree_width(client) is None
+
+
 # Moving note by note across files
 
 

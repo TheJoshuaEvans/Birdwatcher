@@ -517,3 +517,61 @@ function restoreFolds() {
 }
 document.addEventListener("DOMContentLoaded", restoreFolds);
 document.addEventListener("htmx:afterSettle", restoreFolds);
+
+// Files: the tree's right edge drags to change its width (180 px up to all
+// but 360 px of the view), arrow keys nudge it, a double-click restores the
+// usual width. The width is kept in a cookie, which the server reads so the
+// next page opens at it.
+
+const TREE_COOKIE = "tree_width";
+let treeDrag = null; // {left} of the view while the edge is dragged
+
+function setTreeWidth(view, width, keep) {
+  const most = Math.max(180, view.clientWidth - 360);
+  const shown = Math.round(Math.min(most, Math.max(180, width)));
+  view.style.setProperty("--tree-width", `${shown}px`);
+  if (keep) document.cookie = `${TREE_COOKIE}=${shown}; path=/; max-age=31536000; samesite=lax`;
+}
+
+document.addEventListener("pointerdown", (event) => {
+  const edge = event.target.closest("#tree-edge");
+  if (!edge || event.button !== 0) return;
+  treeDrag = { left: edge.parentElement.getBoundingClientRect().left };
+  edge.setPointerCapture(event.pointerId);
+  edge.classList.add("dragging");
+  document.body.classList.add("resizing-tree");
+  event.preventDefault();
+});
+
+document.addEventListener("pointermove", (event) => {
+  if (!treeDrag) return;
+  setTreeWidth(document.querySelector(".pages-view"), event.clientX - treeDrag.left, false);
+});
+
+function endTreeDrag() {
+  if (!treeDrag) return;
+  treeDrag = null;
+  const view = document.querySelector(".pages-view");
+  document.getElementById("tree-edge")?.classList.remove("dragging");
+  document.body.classList.remove("resizing-tree");
+  setTreeWidth(view, document.getElementById("tree").getBoundingClientRect().width, true);
+  drawMinimap(); // the reader's width, and so its height, changed
+}
+document.addEventListener("pointerup", endTreeDrag);
+document.addEventListener("pointercancel", endTreeDrag);
+
+document.addEventListener("dblclick", (event) => {
+  if (!event.target.closest("#tree-edge")) return;
+  document.querySelector(".pages-view").style.removeProperty("--tree-width");
+  document.cookie = `${TREE_COOKIE}=; path=/; max-age=0`;
+  drawMinimap();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.target.id !== "tree-edge" || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+  event.preventDefault();
+  const tree = document.getElementById("tree");
+  const step = event.key === "ArrowRight" ? 24 : -24;
+  setTreeWidth(document.querySelector(".pages-view"), tree.getBoundingClientRect().width + step, true);
+  drawMinimap();
+});

@@ -56,6 +56,9 @@ from birdwatcher.ui.web.site import app_state
 # a block or page takes the tone of its most pressing note.
 TONES = ("error", "warning", "info", FIXED, IGNORED)
 OPEN_DEPTH = 2  # folder levels of the files tree open at first
+# The files tree's width as last dragged (app.js sets the cookie), in pixels.
+TREE_WIDTH_COOKIE = "tree_width"
+TREE_WIDTHS = range(180, 1201)
 # How the reader shows a path: a Markdown page rendered, a text file as source,
 # only the notes of a file it cannot show (a notebook, a picture), a folder's
 # own notes, or a path that is not in the course.
@@ -748,8 +751,21 @@ def files(request):
     if state.session is None:
         return _no_course()
     context = _reader_context(state, request.GET, with_tree=True)
-    context.update({"rail": "files", "notices": take_notices()})
+    context.update(
+        {
+            "rail": "files",
+            "notices": take_notices(),
+            "tree_width": _tree_width(request),
+        }
+    )
     return render(request, "web/files.html", context)
+
+
+def _tree_width(request):
+    """The tree's width from its cookie, or None for the stylesheet's."""
+    value = request.COOKIES.get(TREE_WIDTH_COOKIE, "")
+    width = int(value) if value.isdigit() else None
+    return width if width in TREE_WIDTHS else None
 
 
 def reader(request):
