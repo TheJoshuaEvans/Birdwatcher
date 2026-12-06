@@ -377,6 +377,11 @@ function showInReader(address) {
       reader.scrollTop = 0;
       reader.dataset.line = address.searchParams.get("line") || "";
       landOnLine();
+      // A link to a section: its heading, in the reader's own scrolling.
+      const section = address.hash && document.getElementById(decodeURIComponent(address.hash.slice(1)));
+      if (section && reader.contains(section)) {
+        reader.scrollTop += section.getBoundingClientRect().top - reader.getBoundingClientRect().top - 12;
+      }
     })
     .finally(() => {
       readerLoading = false;
@@ -384,7 +389,8 @@ function showInReader(address) {
 }
 
 document.addEventListener("click", (event) => {
-  const link = event.target.closest("#course-tree a[href]");
+  // The tree's links, and a page's links to the course's other pages.
+  const link = event.target.closest('#course-tree a[href], #reader a[href^="/files/?page="]:not([data-goto-line])');
   if (!link || !document.getElementById("reader")) return;
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault(); // inside a folder's line, this also keeps it from folding

@@ -873,6 +873,19 @@ body.resizing-tree { cursor: col-resize; user-select: none; }
 .block .footnotes ol { padding-left: 22px; }
 .block .footnote-back { text-decoration: none; }
 .block sup a { text-decoration: none; padding: 0 2px; }
+/* A link to another site ends in an "opens elsewhere" icon, by the course
+   site's own rule (its docs/_includes/head-custom.html). */
+.block a[href^="http"]:not([href*="lcc-cit.github.io"]):not(:has(img))::after {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: 0.25em;
+  vertical-align: -0.05em;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3Cpolyline points='15 3 21 3 21 9'/%3E%3Cline x1='10' y1='14' x2='21' y2='3'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3Cpolyline points='15 3 21 3 21 9'/%3E%3Cline x1='10' y1='14' x2='21' y2='3'/%3E%3C/svg%3E") no-repeat center / contain;
+}
 .block pre.mermaid { background: #ffffff; text-align: center; font-family: var(--font); } /* as on the site */
 .block pre.mermaid:not([data-processed]) { font-family: var(--mono); text-align: left; color: var(--muted); }
 .notes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; padding: 4px 0; }

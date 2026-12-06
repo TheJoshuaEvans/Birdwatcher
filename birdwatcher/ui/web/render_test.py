@@ -144,6 +144,74 @@ def test_without_a_page_images_are_left_as_they_are():
     assert image_sources(html) == ["Images/a.png"]
 
 
+def link_targets(html):
+    return re.findall(r'<a[^>]*\bhref="([^"]*)"', str(html))
+
+
+@pytest.mark.parametrize(
+    ("written", "shown"),
+    [
+        ("B.md", "/files/?page=docs/Notes/B.md"),
+        ("B.md#a-section", "/files/?page=docs/Notes/B.md#a-section"),
+        ("../Labs/Lab%201.md", "/files/?page=docs/Labs/Lab+1.md"),
+        ("data/a.pdf", "/course-file/docs/Notes/data/a.pdf"),
+        ("#here", "#here"),
+        ("https://example.org/B.md", "https://example.org/B.md"),
+        ("/B.md", "/B.md"),
+        ("../../../outside.md", "../../../outside.md"),
+    ],
+    ids=[
+        "page",
+        "section",
+        "other folder",
+        "other file",
+        "this page",
+        "other site",
+        "site root",
+        "outside the course",
+    ],
+)
+def test_a_pages_links_to_the_course_open_in_files(written, shown):
+    [html] = render_page(page(f"[a link]({written})"), "docs/Notes/Page.md")
+    assert link_targets(html) == [shown]
+
+
+def test_html_links_to_the_course_open_in_files_too():
+    [html] = render_page(page('<a href="B.md#x">b</a>'), "docs/Notes/Page.md")
+    assert link_targets(html) == ["/files/?page=docs/Notes/B.md#x"]
+
+
+def list_depths(html):
+    """The nesting depth of each list item, in order."""
+    depths, depth = [], 0
+    for tag in re.findall(r"</?(?:ul|ol|li)\b", str(html)):
+        if tag in ("<ul", "<ol"):
+            depth += 1
+        elif tag in ("</ul", "</ol"):
+            depth -= 1
+        elif tag == "<li":
+            depths.append(depth)
+    return depths
+
+
+@pytest.mark.parametrize("indent", [2, 3, 4], ids=["2 spaces", "3 spaces", "4 spaces"])
+def test_list_items_nest_as_on_the_site_at_any_indent(indent):
+    pad = " " * indent
+    text = f"- one\n{pad}- one a\n{pad}{pad}- one a i\n{pad}- one b\n- two"
+    [html] = render_page(page(text))
+    assert list_depths(html) == [1, 2, 3, 2, 1]
+
+
+def test_an_indented_code_block_that_starts_with_a_dash_stays_code():
+    [html] = render_page(page("    - not a list\n    x = 1"))
+    assert "<pre><code>- not a list" in html and "<li>" not in html
+
+
+def test_numbered_lists_nest_under_their_items_too():
+    [html] = render_page(page("1. one\n   - one a\n2. two"))
+    assert list_depths(html) == [1, 2, 1]
+
+
 def test_headings_get_the_ids_the_published_site_gives_them():
     html = render_page(
         page("## Architect & Planner", "## Tokens", "## Tokens", "## Setup {#start}")

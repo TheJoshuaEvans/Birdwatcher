@@ -33,6 +33,13 @@ REF_START, REF_END = "", ""
 REF_TOKEN = re.compile(f"{REF_START}(.+?){REF_END}")
 TAG = re.compile(r"<[^>]+>")
 COURSE_FILES = "/course-file/"  # where the course's own images are served (urls.py)
+FILES_PAGE = "/files/?"  # Files showing a course page, with page= (urls.py)
+# A list item: its indent, then a marker (-, *, + or a number) and a space.
+LIST_ITEM = re.compile(r"^( *)(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
+FENCE_LINE = re.compile(r"^ {0,3}(?:```|~~~)")
+CODE_INDENT = (
+    4  # an indent that starts a code block, and Python-Markdown's list nesting
+)
 # One Markdown converter per thread, reset between uses: making one costs
 # more than converting a block, and one is not safe to share between threads.
 _converters = threading.local()
@@ -50,39 +57,92 @@ def render_markdown(text, page=None):
     """
     Render Markdown as HTML that is safe to show in the app: scripts, event
     handlers, javascript: links and the like are removed (nh3), whatever the
-    course's pages hold.
+    course's pages hold. A list item indented further than the one above it,
+    by any amount, nests under it, as on the course's site.
 
     Args:
         text (str): Markdown (raw HTML in it is allowed, then cleaned).
-        page (str | None): The page it comes from, whose own images are then
-            shown from the course's files (see render_page).
+        page (str | None): The page it comes from, whose own images and links
+            then lead into the course (see render_page).
 
     Returns:
         SafeString: The HTML.
     """
-    html = _converter().reset().convert(text)
+    html = _converter().reset().convert(_nest_lists(text))
     if page is None:
         return mark_safe(nh3.clean(html))  # safe: nh3 has just cleaned it
     folder = posixpath.dirname(page)
 
-    def course_images(element, attribute, value):
+    def course_addresses(element, attribute, value):
         if element == "img" and attribute == "src":
             return _course_image(folder, value)
+        if element == "a" and attribute == "href":
+            return _course_link(folder, value)
         return value
 
     # Safe: nh3 has just cleaned it; the addresses it kept are only rewritten.
-    return mark_safe(nh3.clean(html, attribute_filter=course_images))
+    return mark_safe(nh3.clean(html, attribute_filter=course_addresses))
+
+
+def _nest_lists(text):
+    """
+    Markdown with its list items re-indented CODE_INDENT spaces per level,
+    which Python-Markdown nests by. An item nests under the one above it when
+    indented further by any amount (two spaces is common), as on the course's
+    site (kramdown) and GitHub. Other lines, and fenced code, stay as they are.
+    """
+    lines = text.split("\n")
+    levels = []  # the indents of the open list levels, outermost first
+    fenced = False
+    for index, line in enumerate(lines):
+        if FENCE_LINE.match(line):
+            fenced = not fenced
+            continue
+        item = None if fenced else LIST_ITEM.match(line)
+        if item is None:
+            if not fenced and line.strip() and not line.startswith((" ", "\t")):
+                levels = []  # text at the margin ends the list
+            continue
+        indent = len(item[1])
+        if not levels and indent >= CODE_INDENT:
+            continue  # an indented code block, not a list
+        while levels and indent < levels[-1]:
+            levels.pop()
+        if not levels or indent > levels[-1]:
+            levels.append(indent)
+        lines[index] = " " * (CODE_INDENT * (len(levels) - 1)) + line[indent:]
+    return "\n".join(lines)
+
+
+def _in_course(folder, address):
+    """The course path a relative address names from a page's folder, and its
+    #fragment; None for another site's, the site root's, one that is not a
+    file, or one that would leave the course."""
+    parts = urllib.parse.urlsplit(address)
+    if not parts.path or parts.scheme or parts.netloc or address.startswith("/"):
+        return None
+    path = posixpath.normpath(posixpath.join(folder, urllib.parse.unquote(parts.path)))
+    if path == ".." or path.startswith("../"):
+        return None
+    return path, f"#{parts.fragment}" if parts.fragment else ""
 
 
 def _course_image(folder, address):
     """An image address as Files shows it: a relative one from the course."""
-    parts = urllib.parse.urlsplit(address)
-    if not parts.path or parts.scheme or parts.netloc or address.startswith("/"):
-        return address  # another site's, the site root's, or not a file
-    path = posixpath.normpath(posixpath.join(folder, urllib.parse.unquote(parts.path)))
-    if path == ".." or path.startswith("../"):
-        return address  # it would leave the course
-    return COURSE_FILES + urllib.parse.quote(path)
+    found = _in_course(folder, address)
+    return COURSE_FILES + urllib.parse.quote(found[0]) if found else address
+
+
+def _course_link(folder, address):
+    """A link address as Files shows it: a course page in Files (its section
+    kept), another course file from the course, others as they are."""
+    found = _in_course(folder, address)
+    if not found:
+        return address
+    path, fragment = found
+    if path.lower().endswith(".md"):
+        return FILES_PAGE + urllib.parse.urlencode({"page": path}, safe="/") + fragment
+    return COURSE_FILES + urllib.parse.quote(path) + fragment
 
 
 def render_page(blocks, page=None):
@@ -95,6 +155,9 @@ def render_page(blocks, page=None):
       COURSE_FILES followed by the image's path in the course (resolved from
       the page's folder); other sites' images, addresses from the site's
       root, and paths that would leave the course stay as they are;
+    - links to the course's own files, by the same rule: a page (.md) opens
+      in Files (FILES_PAGE with page=, its #section kept), any other file
+      comes from COURSE_FILES;
 
     - headings with the ids kramdown gives them (checks.anchors.heading_id;
       repeats numbered "-1", "-2"...; an explicit "{#id}" wins), so links to
