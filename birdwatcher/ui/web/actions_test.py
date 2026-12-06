@@ -8,6 +8,7 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
 import json
+import re
 import sys
 
 import pytest
@@ -135,7 +136,8 @@ def test_a_note_says_where_else_in_the_file_it_is_and_fixes_them_all(tmp_path):
     page = state.session.course_dir / "docs" / "S.md"
     page.write_text("x\ndatset one\nx\nDatset\ndatset two\n", encoding="utf-8")
     shown = page_text(client, "docs/S.md")
-    assert "2 times in this file (lines 2, 5)" in shown
+    # (Tags dropped from the text leave a space where a line link ends.)
+    assert re.search(r"2 times in this file \(lines 2, 5 ?\)", shown)
     assert "Fix all 2" in shown
     early = REPEATS[1]
     response = client.post("/act/fix-alike/", {"f": key(early)})
@@ -144,6 +146,18 @@ def test_a_note_says_where_else_in_the_file_it_is_and_fixes_them_all(tmp_path):
     assert (
         page.read_text(encoding="utf-8") == "x\ndataset one\nx\nDatset\ndataset two\n"
     )
+
+
+def test_a_notes_other_lines_alike_are_links_to_them(tmp_path):
+    client, state, _, _ = course_page(tmp_path, REPEATS)
+    page = state.session.course_dir / "docs" / "S.md"
+    page.write_text("x\ndatset one\nx\nDatset\ndatset two\n", encoding="utf-8")
+    part = html(client.get("/files/reader/", {"page": "docs/S.md"}))
+    first = part[part.index('data-line="2"') :]
+    first = first[: first.index('class="note-acts"')]
+    assert re.search(r'<a [^>]*data-goto-line="5"[^>]*>5</a>', first)
+    assert 'data-goto-line="2"' not in first  # its own line is not a link
+    assert "page=docs/S.md" in first and "line=5" in first  # opens in a new tab too
 
 
 def test_findings_alike_are_ignored_one_at_a_time_or_all_together(tmp_path):

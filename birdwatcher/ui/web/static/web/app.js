@@ -575,3 +575,15 @@ document.addEventListener("keydown", (event) => {
   setTreeWidth(document.querySelector(".pages-view"), tree.getBoundingClientRect().width + step, true);
   drawMinimap();
 });
+
+// Files: a note's "N times in this file (lines ...)" links go to the note on
+// that line in place, making it the current note (as the note buttons do).
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("#reader a[data-goto-line]");
+  if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const at = readerNotes().findIndex((note) => note.dataset.line === link.dataset.gotoLine);
+  if (at < 0) return; // not shown here (filtered out): follow the link
+  event.preventDefault();
+  event.stopPropagation(); // the click is not on this note: keep the other current
+  markNote(at, true);
+});
