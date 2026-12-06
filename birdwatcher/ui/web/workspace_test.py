@@ -43,8 +43,32 @@ def test_home_says_what_needs_a_look(tmp_path):
     shown = text(page)
     assert "2 findings need a look" in shown
     assert LINKS_TITLE in shown
-    assert 'href="/review/?check=links"' in html(page)
     assert "docs/A.md" in html(page) or "A.md" in shown  # the worst page
+
+
+def home_links(client):
+    """The addresses Home's own content links to (not the rail's)."""
+    return re.findall(r'href="([^"]+)"', html(client.get("/home/part/")))
+
+
+def test_home_cards_open_pages_where_their_findings_are(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND, NOTE])
+    links = home_links(client)
+    assert "/pages/?page=docs%2FA.md&amp;line=3" in links  # the links check
+    assert "/pages/" in links  # the main button: the page with the most to fix
+    assert not [link for link in links if link.startswith("/review/")]
+
+
+def test_quick_wins_open_pages_at_their_first_fix(tmp_path):
+    client, _, _, _ = course_page(tmp_path, STRAY)
+    assert "/pages/?page=docs%2FA.md&amp;line=1" in home_links(client)
+
+
+def test_a_check_with_only_hidden_findings_opens_pages_showing_them(tmp_path):
+    style = Finding("style", Severity.INFO, "docs/B.md", 1, "Style note.")
+    client, _, _, _ = course_page(tmp_path, [BROKEN, style])
+    [link] = [link for link in home_links(client) if "docs%2FB.md" in link]
+    assert "sev=info" in link and "line=1" in link
 
 
 def test_home_offers_quick_wins_that_fix_a_whole_check(tmp_path):

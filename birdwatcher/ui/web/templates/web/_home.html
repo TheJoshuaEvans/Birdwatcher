@@ -15,7 +15,7 @@
       <span><b>{{ summary.counts.info }}</b> info</span>
     </div>
   </div>
-  {% if summary.needs_look %}<a class="button primary big" href="/review/" data-act="start-review">Start reviewing <span class="key">v</span></a>{% endif %}
+  {% if summary.needs_look %}<a class="button primary big" href="/pages/" data-act="open-pages" title="The page with the most to fix">Open the pages <span class="key">g</span></a>{% endif %}
 </section>
 
 {% if wins %}
@@ -27,7 +27,7 @@
       <h3>{{ win.check.fixable|length }} fix{{ win.check.fixable|length|pluralize:"es" }} ready: {{ win.check.title }}</h3>
       <div class="example" title="{{ win.example.message }}"><span class="del-text">{{ win.example.fix.before }}</span> → {% if win.example.fix.after %}<span class="ins-text">{{ win.example.fix.after }}</span>{% else %}<span class="muted">(line removed)</span>{% endif %}</div>
       <div class="actions tight">
-        <a class="button primary" href="/review/?check={{ win.check.id }}&fixable=1">Review them</a>
+        <a class="button primary" href="{{ win.href }}">See them on their pages</a>
         <button type="button" class="quiet" hx-post="{% url 'act-fix-check' %}" hx-vals='{"check": "{{ win.check.id }}"}' hx-swap="none"
                 hx-confirm="Fix all {{ win.check.fixable|length }} {{ win.check.title|lower }} findings? Each can be undone from its FIXED row, and git keeps your history.">Fix all {{ win.check.fixable|length }}</button>
       </div>
@@ -42,7 +42,7 @@
   <h2 class="section-title">By check</h2>
   <div class="checks">
     {% for item in checks %}
-    <a class="card check-card" href="/review/?check={{ item.check.id }}">
+    <a class="card check-card" href="{{ item.href }}" title="Open the page with the most of these">
       <span class="muted">{{ item.check.title }}</span>
       <span class="count">{{ item.check.total }}</span>
       <span class="stack" aria-hidden="true">{% for bar in item.bars %}<span class="{{ bar.severity }}" style="width: {{ bar.share }}%"></span>{% endfor %}</span>

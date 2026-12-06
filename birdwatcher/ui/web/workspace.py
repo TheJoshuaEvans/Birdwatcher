@@ -14,7 +14,9 @@ show); /act/fix-check/ (POST, check=) fixes a check's fixable findings.
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
+from collections import Counter
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
@@ -22,6 +24,7 @@ from django.views.decorators.http import require_POST
 
 from birdwatcher.checks.spelling import word_of
 from birdwatcher.checks.spelling_triage import KEEP
+from birdwatcher.core.config import DEFAULT_SHOWN_SEVERITIES
 from birdwatcher.core.course import published_page_url
 from birdwatcher.core.findings import Severity
 from birdwatcher.session.course import ERROR, WARNING, Notice
@@ -30,6 +33,7 @@ from birdwatcher.session.rows import FIXED, IGNORED, OPEN
 from birdwatcher.session.view import overview, problem_span, review_queue
 from birdwatcher.ui.web.context import take_notices
 from birdwatcher.ui.web.findings import (
+    FILTERS_MARK,
     SEVERITY_NAMES,
     answer,
     filter_query,
@@ -131,8 +135,40 @@ def finding_item(state, row, cache=None):
 # Home
 
 
+def _pages_for_check(rows, check_id, shown, fixable_only=False):
+    """
+    Where Pages shows a check's open findings best: the page with the most
+    of them (those the shown severities show, when there are any), at the
+    first. A check whose findings are all hidden turns their severity on.
+    """
+    found = [
+        row.finding
+        for row in rows
+        if row.finding.check == check_id and (row.finding.fix or not fixable_only)
+    ]
+    visible = [finding for finding in found if finding.severity in shown]
+    chosen = visible or found
+    if not chosen:
+        return "/pages/"
+    per_page = Counter(finding.path for finding in chosen)
+    page = min(per_page, key=lambda path: (-per_page[path], path))
+    lines = [f.line for f in chosen if f.path == page and f.line is not None]
+    values = [("page", page)] + ([("line", min(lines))] if lines else [])
+    if not visible:
+        wanted = shown | {finding.severity for finding in chosen}
+        values = [
+            (FILTERS_MARK, "1"),
+            *[("sev", level.value) for level in Severity if level in wanted],
+            ("fixed", "1"),  # as Pages shows them unless told otherwise
+            *values,
+        ]
+    return "/pages/?" + urlencode(values)
+
+
 def _home_context(state):
     summary = overview(state.session)
+    open_rows = [row for row in state.session.rows() if row.is_open]
+    shown = state.config.shown_severities if state.config else DEFAULT_SHOWN_SEVERITIES
     counts = summary.counts
     total = sum(counts.values()) or 1
     return {
@@ -150,11 +186,16 @@ def _home_context(state):
                 "check": check,
                 "bars": _bars(check.counts),
                 "errors": check.counts[Severity.ERROR],
+                "href": _pages_for_check(open_rows, check.id, shown),
             }
             for check in summary.checks
         ],
         "wins": [
-            {"check": check, "example": check.fixable[0]}
+            {
+                "check": check,
+                "example": check.fixable[0],
+                "href": _pages_for_check(open_rows, check.id, shown, True),
+            }
             for check in summary.quick_wins
         ],
         "pages": [
