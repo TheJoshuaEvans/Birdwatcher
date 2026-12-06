@@ -14,7 +14,7 @@
       <p class="lead">Birdwatcher checks a local copy of a course's materials: a folder with a <code>docs</code> site, or a course published from its top folder.</p>
 
       {% if recent %}
-      <h2>Your courses</h2>
+      <h2>Added courses</h2>
       <ul class="recent">
         {% for course in recent %}
         <li>
@@ -33,7 +33,7 @@
       </ul>
       {% endif %}
 
-      <h2><label for="course-dir">Course folder</label></h2>
+      <h2><label for="course-dir">New course folder</label></h2>
       {% include "web/_course_path.html" %}
       {% if problem %}<p class="field-problem" role="alert">{{ problem }}</p>{% endif %}
 
@@ -56,7 +56,6 @@
       </select>
 
       <div class="actions">
-        <button type="submit" name="action" value="save" class="primary">Save</button>
         <button type="submit" name="action" value="demo">Try the demo</button>
         {% if demo_ready %}<button type="submit" name="action" value="refresh_demo">Refresh the demo</button>{% endif %}
       </div>

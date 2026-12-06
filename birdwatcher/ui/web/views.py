@@ -27,6 +27,7 @@ THEME_CHOICES = (
 RECENT_ACTION = "recent:"  # the course list's buttons: recent:INDEX
 REMOVE_ACTION = "remove:"  # and their Remove buttons: remove:INDEX
 DEMO_ACTION, REFRESH_DEMO_ACTION = "demo", "refresh_demo"
+SAVE_ACTION = "save"
 _DEFAULTS = Config(course_dir=Path())
 
 
@@ -40,13 +41,16 @@ def health(request):
 
 def setup(request):
     """
-    The setup page. GET shows it, filled in with the saved settings. POST
-    (its form) acts on `action`: "save" saves the settings with the typed
-    course folder; "recent:N" with the Nth course of the course list;
-    "remove:N" takes that course off the list (the page shows again); "demo" and
-    "refresh_demo" open the demo (downloading it first when needed). A saved
-    course goes to the findings; a folder that cannot be used is explained on
-    the page, with what was typed kept.
+    The setup page. GET shows it, filled in with the saved settings; the new
+    course box is empty unless the saved course cannot be opened (then it
+    holds that course). POST (its form) acts on `action`: "save" saves the
+    settings and adds the typed course folder (or a folder's courses) and
+    opens it, staying on the page (with no folder typed, the open course is
+    kept); "recent:N" opens the Nth course of the course list and goes
+    Home; "remove:N" takes that course off the list (the page shows again);
+    "demo" and "refresh_demo" open the demo (downloading it first when
+    needed). A folder that cannot be used is explained on the page, with
+    what was typed kept.
     """
     state = app_state()
     if request.method != "POST":
@@ -71,10 +75,15 @@ def setup(request):
         index = action.removeprefix(RECENT_ACTION)
         if index.isdigit() and int(index) < len(recent):
             choice = Choice(recent[int(index)], *_settings_of(choice))
+    saving = action == SAVE_ACTION
+    if saving and choice.course_dir is None and state.config is not None:
+        # No new course: save the other settings, keeping the open course.
+        choice = Choice(state.config.course_dir, *_settings_of(choice))
     problem = state.choose(choice)
     if problem:
-        return _setup_page(request, state, choice=choice, problem=problem)
-    return redirect("home")
+        typed = post.get("course_dir", "").strip()
+        return _setup_page(request, state, choice=choice, problem=problem, typed=typed)
+    return redirect("setup" if saving else "home")
 
 
 def _choice(post):
@@ -114,15 +123,20 @@ def _saved_choice(state):
     )
 
 
-def _setup_page(request, state, choice=None, problem=None):
+def _setup_page(request, state, choice=None, problem=None, typed=None):
     choice = choice or _saved_choice(state)
+    saved_problem = None
     if problem is None and state.session is None and state.config is not None:
-        problem = course_problem(state.config.course_dir)
+        problem = saved_problem = course_problem(state.config.course_dir)
+    if typed is None:
+        # The box is for a new course; it holds the saved one only when that
+        # cannot be opened, so Save can try it again (or add a folder's).
+        typed = str(state.config.course_dir) if saved_problem else ""
     recent = state.config.recent if state.config else ()
     size = state.log_size()
     context = {
         "choice": choice,
-        "course_dir": "" if choice.course_dir is None else str(choice.course_dir),
+        "course_dir": typed,
         "problem": problem,
         "recent": [
             {

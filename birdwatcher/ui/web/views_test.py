@@ -76,7 +76,7 @@ def test_the_first_setup_page_asks_for_a_course_and_offers_the_demo(tmp_path):
     client, _, _ = web(tmp_path)
     page = client.get("/setup/")
     assert page.status_code == 200
-    assert "Your courses" not in text(page)
+    assert "Added courses" not in text(page)
     assert "Try the demo" in text(page)
     assert "Refresh the demo" not in text(page)  # nothing downloaded yet
 
@@ -84,15 +84,41 @@ def test_the_first_setup_page_asks_for_a_course_and_offers_the_demo(tmp_path):
 # Saving
 
 
-def test_saving_a_course_saves_the_settings_and_shows_its_findings(tmp_path):
+def test_saving_a_new_course_adds_it_and_stays_on_setup(tmp_path):
     course = make_course(tmp_path / "course")
     client, state, _ = web(tmp_path)
     response = client.post("/setup/", save_form(course, editor="typora", theme="dark"))
     assert response.status_code == 302
-    assert response.url == "/"
+    assert response.url == "/setup/"
     saved = load_config(state.config_path)
     assert (saved.course_dir, saved.editor, saved.theme) == (course, "typora", "dark")
+    page = client.get("/setup/")
+    assert "Added courses" in text(page)
+    assert str(course) in text(page)
+    assert 'id="course-dir" value=""' in html(page)  # the box is for a new one
     settled(state)
+
+
+def test_saving_with_no_new_course_saves_the_other_settings(tmp_path):
+    course = make_course(tmp_path / "course")
+    client, state, _ = web(tmp_path)
+    client.post("/setup/", save_form(course))
+    settled(state)
+    response = client.post("/setup/", save_form("", theme="dark"))
+    assert response.url == "/setup/"
+    saved = load_config(state.config_path)
+    assert (saved.course_dir, saved.theme) == (course, "dark")
+    settled(state)
+
+
+def test_save_sits_beside_the_new_course_folder(tmp_path):
+    client, _, _ = web(tmp_path)
+    page = html(client.get("/setup/"))
+    path_row = re.search(
+        r'<div class="path-row" id="course-path">(.*?)</div>', page, re.DOTALL
+    )
+    assert path_row and 'value="save"' in path_row.group(1)
+    assert "New course folder" in text(client.get("/setup/"))
 
 
 @pytest.mark.parametrize("where", ["", "missing"])
@@ -145,7 +171,7 @@ def test_recent_courses_are_listed_with_the_demo_named_as_such(tmp_path):
     )
     state.start()
     page = client.get("/setup/")
-    assert "Your courses" in text(page)
+    assert "Added courses" in text(page)
     assert str(course) in text(page)
     assert "DEMO" in text(page)
     assert str(demo.folder) not in text(page)  # not its cache path

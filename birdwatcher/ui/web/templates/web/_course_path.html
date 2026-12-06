@@ -1,8 +1,9 @@
 <div class="path-row" id="course-path">
   <input type="text" name="course_dir" id="course-dir" value="{{ course_dir }}"
-         placeholder="C:\path\to\CS212-CourseMaterials" aria-label="Course folder"
-         autocomplete="off" spellcheck="false">
+         placeholder="A course, or the folder your courses are in" aria-label="New course folder"
+         autocomplete="off" spellcheck="false" data-enter-clicks="save-course">
   <button type="button" hx-post="{% url 'browse' %}" hx-include="#course-dir"
           hx-target="#course-path" hx-swap="outerHTML">Browse…</button>
+  <button type="submit" name="action" value="save" id="save-course" class="primary">Save</button>
   {% if browse_problem %}<p class="field-problem" role="alert">{{ browse_problem }}</p>{% endif %}
 </div>
