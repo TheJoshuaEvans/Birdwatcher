@@ -135,7 +135,13 @@ The setup page's **AI model** tab chooses the chat completion API that Birdwatch
 | **Local** | none | Ollama on this computer (`http://localhost:11434/v1`). |
 | **Custom URL** | optional | Any other address that speaks OpenAI's format, such as LM Studio (`http://localhost:1234/v1`). |
 
-The key comes from the provider's environment variable, set as the course notes describe, or from **Save key**, which keeps it in your system's keyring (Credential Manager on Windows, Keychain on a Mac), never in Birdwatcher's settings file. A key saved in Birdwatcher wins over the environment variable; the tab says which one is in use without showing it, and **Forget the saved key** removes a saved one.
+The key comes from one of three places, in this order:
+
+1. **Save key**, which keeps it in your system's keyring (Credential Manager on Windows, Keychain on a Mac), never in Birdwatcher's settings file; **Forget the saved key** removes it.
+2. The provider's environment variable, set as the course notes describe.
+3. A `.env` file in the folder you start Birdwatcher from, as the course notes use one: a line such as `OPENROUTER_API_KEY=...`. Birdwatcher reads it again whenever it needs the key, so an edit takes effect without a restart. Keep `.env` files out of git.
+
+The tab says which one is in use, without showing the key.
 
 **Pick…** lists the provider's models to choose from, with a filter (type `free`, `claude`, `gemma`...) and, on OpenRouter, each model's price per million tokens and context length. **Try it** sends messages to the chosen model, saved or not, keeping the conversation, and shows each answer with the model that wrote it (a router names the model it chose), the tokens it read and wrote, and how long it took. **Clear** starts a new conversation. Changes on the tab are saved with **Save**, like the rest of the setup page.
 

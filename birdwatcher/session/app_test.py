@@ -90,6 +90,7 @@ def make_state(
     picker=None,
     models=None,
     activity=None,
+    env_file=None,
 ):
     """An AppState with its settings in tmp_path/settings (none saved yet),
     a fake desktop and a fake demo, and its desktop fakes. The folder picker,
@@ -114,6 +115,7 @@ def make_state(
         fetch_models=models or no_network,
         choose_folder=picker or no_picker,
         activity=activity,
+        env_file=env_file,
     )
     return state, desktop
 
@@ -311,6 +313,20 @@ def test_the_ai_connection_uses_the_saved_model_and_key(tmp_path):
         "gemini-x",
         SAVED_KEY,  # a saved key wins over the environment
     )
+    settled(state)
+
+
+def test_a_key_in_the_env_file_is_used_and_edits_apply_at_once(tmp_path):
+    course = make_course(tmp_path / "course")
+    env_file = tmp_path / "work" / ".env"
+    env_file.parent.mkdir()
+    env_file.write_text("GEMINI_API_KEY=first\n", encoding="utf-8")
+    state, _ = make_state(tmp_path, env_file=env_file)
+    state.choose(Choice(course, ai_provider="gemini", ai_model="gemini-x"))
+    assert state.ai_connection().key.value == "first"
+    assert str(env_file) in state.key_status("gemini").text
+    env_file.write_text("GEMINI_API_KEY=second\n", encoding="utf-8")
+    assert state.ai_connection().key.value == "second"  # no restart needed
     settled(state)
 
 

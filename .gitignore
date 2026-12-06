@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Secrets: Birdwatcher reads API keys from a .env file where it starts
+.env
+
 # Key logs from the console app of earlier versions (its debug mode): they can
 # hold anything typed, so they are never committed
 keys.log

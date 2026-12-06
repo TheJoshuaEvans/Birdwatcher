@@ -158,6 +158,9 @@ class AppState:
             there is none.
         activity (ActivityFeed | None): This launch's activity events
             (core.activity), for the Activity page; None means none are kept.
+        env_file (Path | None): A .env file whose keys are used after the
+            environment's (core.ai.find_key), read again each time a key is
+            needed; None means no file.
 
     Attributes:
         chat (TestChat): The setup page's test chat.
@@ -179,9 +182,11 @@ class AppState:
         fetch_models=list_models,
         choose_folder=None,
         activity=None,
+        env_file=None,
     ):
         self.config_path = Path(config_path)
         self.activity = activity
+        self._env_file = env_file
         self._choose_folder = choose_folder
         self._fetch_models = fetch_models
         self.chat = TestChat(send_chat)
@@ -446,7 +451,9 @@ class AppState:
         provider = PROVIDERS.get(settings.ai_provider)
         key = None
         if provider is not None:
-            key = find_key(provider, self.keys.get(provider.id), self.environ)
+            key = find_key(
+                provider, self.keys.get(provider.id), self.environ, self._env_file
+            )
         try:
             return connect(
                 settings.ai_provider, settings.ai_model, key, settings.ai_url
@@ -465,7 +472,9 @@ class AppState:
             KeyStatus: The key in use, or that none is set or needed.
         """
         provider = PROVIDERS[provider_id]
-        return key_status(provider, self.keys.get(provider.id), self.environ)
+        return key_status(
+            provider, self.keys.get(provider.id), self.environ, self._env_file
+        )
 
     def save_key(self, provider_id, key):
         """
@@ -547,7 +556,9 @@ class AppState:
         provider = PROVIDERS.get(provider_id)
         if provider is None:
             return None
-        return find_key(provider, self.keys.get(provider.id), self.environ)
+        return find_key(
+            provider, self.keys.get(provider.id), self.environ, self._env_file
+        )
 
     # Opening things
 

@@ -16,9 +16,11 @@ from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
+from pathlib import Path
 
 import openai
 import truststore
+from dotenv import dotenv_values
 
 from birdwatcher.core.activity import AI, activity
 
@@ -33,6 +35,7 @@ DEFAULT_PROVIDER = OPENROUTER
 FREE_ROUTER = "openrouter/free"  # routes each request to any free model
 TIMEOUT = 120  # seconds to wait for an answer (thinking models can be slow)
 SAVED_SOURCE = "saved in Birdwatcher"
+ENV_FILE = ".env"  # where keys are also looked for, in the folder Birdwatcher starts in
 TOKENS_PER_PRICE = 1_000_000  # prices are shown per million tokens
 # The SDK insists on a key; this one is never sent (see _key_headers).
 UNSENT_KEY = "no-key"
@@ -273,25 +276,56 @@ def model_warning(provider_id, model):
     return None
 
 
-def find_key(provider, saved, environ):
+def read_env_file(path):
     """
-    The API key to use for a provider: a key saved in Birdwatcher wins over
-    the provider's environment variable.
+    The settings in a .env file, as the course notes read them
+    (python-dotenv's dotenv_values): NAME=value lines, with quotes, comments
+    and blank lines as dotenv allows.
+
+    Args:
+        path (Path): The file.
+
+    Returns:
+        dict[str, str]: The settings; empty when there is no such file. A name
+            without a value is left out.
+    """
+    path = Path(path)
+    if not path.is_file():
+        return {}
+    values = dotenv_values(path, encoding="utf-8")
+    return {name: value for name, value in values.items() if value is not None}
+
+
+def find_key(provider, saved, environ, env_file=None):
+    """
+    The API key to use for a provider: a key saved in Birdwatcher, else the
+    provider's environment variable, else that variable in a .env file (as
+    with python-dotenv, the environment wins over the file).
 
     Args:
         provider (Provider): The provider.
         saved (str | None): The key saved in Birdwatcher for it, if any.
         environ (Mapping[str, str]): The environment variables.
+        env_file (Path | None): A .env file, read now (see read_env_file).
 
     Returns:
-        ApiKey | None: The key with its source, or None when neither is set
-            (blank values count as not set).
+        ApiKey | None: The key with its source ("saved in Birdwatcher", the
+            variable's name, or "<variable> in <the file>"), or None when none
+            is set (blank values count as not set).
     """
     if saved and saved.strip():
         return ApiKey(saved.strip(), SAVED_SOURCE)
     variable = provider.key_variable
-    value = environ.get(variable, "").strip() if variable else ""
-    return ApiKey(value, variable) if value else None
+    if not variable:
+        return None
+    value = environ.get(variable, "").strip()
+    if value:
+        return ApiKey(value, variable)
+    if env_file is not None:
+        value = read_env_file(env_file).get(variable, "").strip()
+        if value:
+            return ApiKey(value, f"{variable} in {env_file}")
+    return None
 
 
 def connect(provider_id, model, key, custom_url=""):
@@ -318,7 +352,8 @@ def connect(provider_id, model, key, custom_url=""):
     if provider.needs_key and key is None:
         raise AiError(
             f"No API key for {provider.name}: set the {provider.key_variable} "
-            "environment variable, or save a key in Birdwatcher."
+            "environment variable (or put it in a .env file), or save a key in "
+            "Birdwatcher."
         )
     if not model.strip():
         raise AiError("Choose a model first.")

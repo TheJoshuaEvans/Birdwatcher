@@ -32,29 +32,33 @@ class KeyStatus:
     saved: bool
 
 
-def key_status(provider, saved, environ):
+def key_status(provider, saved, environ, env_file=None):
     """
-    Which API key a provider would use: one saved in Birdwatcher wins over the
-    provider's environment variable (core.ai.find_key).
+    Which API key a provider would use: one saved in Birdwatcher, else the
+    provider's environment variable, else that variable in the .env file
+    (core.ai.find_key). Never shows the key.
 
     Args:
         provider (Provider): The provider (core.ai.PROVIDERS).
         saved (str | None): The key saved for it, if any.
         environ (Mapping[str, str]): The environment variables.
+        env_file (Path | None): The .env file looked in.
 
     Returns:
         KeyStatus: The key in use, or that none is set or needed.
     """
     is_saved = bool(saved and saved.strip())
-    key = find_key(provider, saved, environ)
+    key = find_key(provider, saved, environ, env_file)
     if key is not None and key.source == SAVED_SOURCE:
         text = "Using the key saved in Birdwatcher (in the system keyring)."
-    elif key is not None:
+    elif key is not None and key.source == provider.key_variable:
         text = f"Using the {key.source} environment variable."
+    elif key is not None:
+        text = f"Using {key.source}."
     elif provider.needs_key:
         text = (
-            f"No key yet: set the {provider.key_variable} environment variable, "
-            "or save one here."
+            f"No key yet: set the {provider.key_variable} environment variable "
+            "(or put it in a .env file where Birdwatcher starts), or save one here."
         )
     elif provider.id == LOCAL:
         text = "No key needed."

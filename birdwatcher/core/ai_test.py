@@ -34,6 +34,7 @@ from birdwatcher.core.ai import (
     listing,
     memory_key_store,
     model_warning,
+    read_env_file,
 )
 
 SECRET = "sk-or-v1-secret-test-key"
@@ -125,6 +126,36 @@ def test_no_key_when_neither_is_set(saved, environ):
 def test_a_blank_saved_key_falls_back_to_the_environment():
     key = find_key(PROVIDERS[OPENROUTER], " ", {"OPENROUTER_API_KEY": "env"})
     assert key == ApiKey("env", "OPENROUTER_API_KEY")
+
+
+def env_file(tmp_path, text):
+    path = tmp_path / ".env"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_a_key_in_a_env_file_is_used_after_the_environment(tmp_path):
+    path = env_file(tmp_path, "OPENROUTER_API_KEY=from-file\n")
+    provider = PROVIDERS[OPENROUTER]
+    key = find_key(provider, None, {}, path)
+    assert key.value == "from-file"
+    assert "OPENROUTER_API_KEY" in key.source and str(path) in key.source
+    assert find_key(provider, None, {"OPENROUTER_API_KEY": "env"}, path).value == "env"
+    assert find_key(provider, "saved", {}, path).value == "saved"
+
+
+def test_a_blank_key_in_a_env_file_counts_as_not_set(tmp_path):
+    path = env_file(tmp_path, "OPENROUTER_API_KEY=   \n")
+    assert find_key(PROVIDERS[OPENROUTER], None, {}, path) is None
+
+
+def test_a_env_file_is_read_as_dotenv_reads_it(tmp_path):
+    path = env_file(
+        tmp_path,
+        '# keys\nA="quoted value"\nexport B=plain # note\nNAME_ONLY\n\nC=\n',
+    )
+    assert read_env_file(path) == {"A": "quoted value", "B": "plain", "C": ""}
+    assert read_env_file(tmp_path / "missing.env") == {}
 
 
 def test_a_provider_without_a_variable_only_uses_a_saved_key():

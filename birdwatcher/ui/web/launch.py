@@ -8,10 +8,12 @@ Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 
 import os
 import webbrowser
+from pathlib import Path
 
 from platformdirs import user_cache_dir
 
 from birdwatcher.core.activity import start_activity, stop_activity
+from birdwatcher.core.ai import ENV_FILE
 from birdwatcher.core.demo import DemoCourse
 from birdwatcher.session.app import AppState
 from birdwatcher.ui.system import (
@@ -47,6 +49,7 @@ def desktop_state(config_path, activity=None):
         environ=os.environ,
         choose_folder=choose_folder_in_process,
         activity=activity,
+        env_file=Path.cwd() / ENV_FILE,
     )
     state.start()
     return state

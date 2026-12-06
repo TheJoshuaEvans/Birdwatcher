@@ -46,6 +46,15 @@ def test_the_key_status_says_which_key_is_used(
     assert SECRET not in status.text  # never the key itself
 
 
+def test_the_key_status_names_the_env_file_a_key_comes_from(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"OPENROUTER_API_KEY={SECRET}\n", encoding="utf-8")
+    status = key_status(PROVIDERS["openrouter"], None, {}, env_file)
+    assert str(env_file) in status.text
+    assert SECRET not in status.text
+    assert not status.saved
+
+
 @pytest.mark.parametrize(
     ("model", "described"),
     [
