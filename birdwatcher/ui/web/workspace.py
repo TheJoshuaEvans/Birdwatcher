@@ -587,20 +587,27 @@ def _reader_context(state, params, with_tree=False):
     rows, notes, counts, tones = _notes(session, filters)
     path_ignores = session.path_ignores()
     page = params.get("page", "")
-    if with_tree or not page:
+    line = params.get("line", "")
+    chosen = not page
+    if with_tree or chosen:
         files, folders = _tree_files(
             session.course_dir,
             (row.finding.path for row in rows),
             path_ignores,
             filters.show_ignored,
         )
-        page = page or max(
-            [*files, *folders], key=lambda p: counts.get(p, 0), default=""
-        )
+    if chosen:
+        # The first file with notes as the tree lists them (where stepping
+        # through the notes starts), or the first file when none has any.
+        noted = [p for p in [*files, *folders] if counts.get(p)]
+        order = _in_tree_order(session.course_dir, noted) or files
+        page = order[0] if order else ""
     mine = sorted(
         (row for row in notes if row.finding.path == page),
         key=lambda row: (row.finding.line or 0, row.finding.check),
     )
+    if chosen and mine and mine[0].finding.line is not None:
+        line = str(mine[0].finding.line)  # land on its first note
     cache = {}
     items = [finding_item(state, row, cache) for row in mine]
     _add_alike(session, page, rows, items)
@@ -626,7 +633,7 @@ def _reader_context(state, params, with_tree=False):
         "ignored_count": sum(1 for row in rows if row.state == IGNORED)
         + len(path_ignores),
         "ignored": session.ignored_path(page) if page else None,
-        "line": params.get("line", ""),
+        "line": line,
         "site_url": published_page_url(session.course_dir, page)
         if kind == PAGE
         else None,

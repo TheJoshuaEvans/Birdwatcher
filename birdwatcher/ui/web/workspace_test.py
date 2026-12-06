@@ -60,7 +60,7 @@ def test_home_cards_open_pages_where_their_findings_are(tmp_path):
     client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND, NOTE])
     links = home_links(client)
     assert "/files/?page=docs%2FA.md&amp;line=3" in links  # the links check
-    assert "/files/" in links  # the main button: the page with the most to fix
+    assert "/files/" in links  # the main button: the first note in the course
     assert not [link for link in links if link.startswith("/review/")]
 
 
@@ -313,6 +313,24 @@ def test_a_file_opens_in_the_editor_from_its_header(tmp_path):
     ]
     response = client.post("/act/open-file/", {"path": "../elsewhere.md"})
     assert 'class="notice error"' in html(response)
+
+
+# Where Files opens
+
+
+def test_files_opens_at_the_first_note_in_tree_order(tmp_path):
+    more = Finding("links", Severity.WARNING, "docs/B.md", 1, "More on B.")
+    client, _, _, _ = course_page(tmp_path, [SECOND, more, BROKEN])
+    body = html(client.get("/files/"))
+    # B.md has more notes, but A.md comes first in the tree.
+    assert re.search(r'<a [^>]*data-page="docs/A.md"[^>]*class="active', body)
+    assert 'id="reader" data-line="3"' in body  # BROKEN's line: its first note
+
+
+def test_a_file_asked_for_opens_where_asked(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [SECOND, BROKEN])
+    body = html(client.get("/files/", {"page": "docs/B.md"}))
+    assert 'id="reader" data-line=""' in body
 
 
 # The tree's width
