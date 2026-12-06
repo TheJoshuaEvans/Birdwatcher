@@ -130,6 +130,8 @@ function landOnLine() {
   if (block) {
     centerIn(reader, block);
     block.classList.add("lit");
+    const first = block.closest(".block-row")?.querySelector(".note");
+    if (first) markNote(readerNotes().indexOf(first), false);
   }
 }
 
@@ -189,9 +191,8 @@ function drawMinimap() {
     tick.style.height = `${(block.offsetHeight / total) * height}px`;
     map.append(tick);
   });
-  const nav = document.querySelector(".note-nav");
-  if (nav) nav.hidden = notedBlocks().length === 0;
   followReader();
+  countNotes();
 }
 
 function followReader() {
@@ -202,27 +203,86 @@ function followReader() {
   const view = map.querySelector(".minimap-view");
   view.style.top = `${(reader.scrollTop / total) * map.clientHeight}px`;
   view.style.height = `${(reader.clientHeight / total) * map.clientHeight}px`;
-  const blocks = notedBlocks();
-  const middle = reader.scrollTop + reader.clientHeight / 2;
-  const passed = blocks.filter((block) => topIn(reader, block) <= middle).length;
+}
+
+// Files: the note buttons (and n, p) step from note to note, then on to the
+// file with notes before or after this one in the tree (the reader names
+// them), stopping at the course's ends. A clicked note becomes the current
+// one, so stepping goes on from there.
+
+let noteAt = -1; // the current note's place among the reader's notes; -1 for none
+
+function readerNotes() {
+  return [...document.querySelectorAll("#reader .note")];
+}
+
+function neighbour(side) {
+  return document.getElementById("note-neighbours")?.dataset[side] || "";
+}
+
+function litCurrent() {
+  const note = readerNotes()[noteAt];
+  note?.closest(".block-row")?.querySelector(".block")?.classList.add("lit");
+}
+
+function markNote(index, scroll) {
+  const notes = readerNotes();
+  noteAt = notes.length ? Math.max(0, Math.min(notes.length - 1, index)) : -1;
+  document.querySelectorAll("#reader .note.current").forEach((note) => note.classList.remove("current"));
+  document.querySelectorAll(".block.lit").forEach((block) => block.classList.remove("lit"));
+  const note = notes[noteAt];
+  if (note) {
+    note.classList.add("current");
+    litCurrent();
+    const reader = document.getElementById("reader");
+    if (scroll && reader) centerIn(reader, note.closest(".block-row") || note);
+  }
+  countNotes();
+}
+
+function countNotes() {
+  const nav = document.querySelector(".note-nav");
+  if (!nav) return;
+  const total = readerNotes().length;
+  const previous = neighbour("previous");
+  const next = neighbour("next");
+  nav.hidden = !total && !previous && !next;
   const counter = document.getElementById("note-at");
-  if (counter) counter.textContent = blocks.length ? `${Math.max(passed, 1)} / ${blocks.length}` : "";
+  if (counter) counter.textContent = `${noteAt >= 0 ? noteAt + 1 : "–"} / ${total}`;
+  const back = nav.querySelector('[data-nav="previous"]');
+  const on = nav.querySelector('[data-nav="next"]');
+  back.disabled = noteAt <= 0 && !previous && !(noteAt < 0 && total);
+  on.disabled = noteAt >= total - 1 && !next;
+  back.title = noteAt <= 0 && previous ? `Previous note, in ${previous} (p)` : "Previous note (p)";
+  on.title = noteAt >= total - 1 && next ? `Next note, in ${next} (n)` : "Next note (n)";
 }
 
 function stepNote(by) {
-  const reader = document.getElementById("reader");
-  const blocks = notedBlocks();
-  if (!reader || !blocks.length) return;
-  const middle = reader.scrollTop + reader.clientHeight / 2;
-  const tops = blocks.map((block) => topIn(reader, block) + block.offsetHeight / 2);
-  const target = by > 0
-    ? blocks.find((_, i) => tops[i] > middle + 4) || blocks[blocks.length - 1]
-    : [...blocks].reverse().find((block) => topIn(reader, block) + block.offsetHeight / 2 < middle - 4) || blocks[0];
-  centerIn(reader, target);
-  document.querySelectorAll(".block.lit").forEach((block) => block.classList.remove("lit"));
-  target.classList.add("lit");
-  followReader();
+  const total = readerNotes().length;
+  const to = noteAt < 0 && by > 0 ? 0 : noteAt + by;
+  if (to >= 0 && to < total) {
+    markNote(to, true);
+    return;
+  }
+  const page = neighbour(by > 0 ? "next" : "previous");
+  if (page) openFile(page, by > 0 ? "first" : "last");
 }
+
+function openFile(page, land) {
+  const address = new URL(location.href);
+  address.searchParams.set("page", page);
+  address.searchParams.delete("line");
+  history.pushState(null, "", address);
+  markCurrent(page);
+  showInReader(address).then(() => {
+    markNote(land === "last" ? readerNotes().length - 1 : 0, true);
+  });
+}
+
+document.addEventListener("click", (event) => {
+  const note = event.target.closest("#reader .note");
+  if (note) markNote(readerNotes().indexOf(note), false);
+});
 
 document.addEventListener("click", (event) => {
   const nav = event.target.closest("[data-nav]");
@@ -246,6 +306,8 @@ window.addEventListener("resize", drawMinimap);
 
 document.addEventListener("htmx:afterSwap", (event) => {
   if (event.target.id === "reader") {
+    // Fetched again after an action: the same place, without scrolling.
+    if (noteAt >= 0) markNote(noteAt, false);
     drawMinimap();
     drawDiagrams();
     const title = event.target.querySelector(".reader-head h1");
@@ -280,6 +342,7 @@ function markCurrent(page) {
 
 function showInReader(address) {
   const reader = document.getElementById("reader");
+  noteAt = -1; // another file: no note is current until one is chosen
   return htmx
     .ajax("GET", `/files/reader/${address.search}`, { source: document.body, target: reader, swap: "innerHTML" })
     .then(() => {
@@ -325,6 +388,7 @@ document.addEventListener("change", (event) => {
 document.addEventListener("mouseover", (event) => {
   const note = event.target.closest(".note[data-line]");
   document.querySelectorAll(".block.lit").forEach((block) => block.classList.remove("lit"));
+  litCurrent();
   if (note && note.dataset.line) blockFor(Number(note.dataset.line))?.classList.add("lit");
 });
 

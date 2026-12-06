@@ -760,6 +760,7 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
 .note-nav button { border-radius: 999px; width: 34px; height: 34px; padding: 0; justify-content: center; font-size: 1rem; }
 .note-at { font-size: 0.8rem; color: var(--muted); min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
 .note-nav[hidden] { display: none; }
+.note-nav button:disabled { opacity: 0.35; cursor: default; }
 .reader-head {
   position: sticky;
   top: 0;
@@ -843,6 +844,8 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
 }
 .note[data-tone] { border-left: 4px solid var(--tone); }
 .note:hover { border-color: var(--accent); border-left-color: var(--tone, var(--accent)); }
+/* The note the arrows are on. */
+.note.current { outline: 2px solid var(--accent); outline-offset: 2px; }
 .note-head { display: flex; gap: 8px; align-items: center; }
 .note .line {
   font-family: var(--mono);

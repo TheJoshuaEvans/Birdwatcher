@@ -319,6 +319,39 @@ def _file_tree(course_dir, found, counts, tones, current, path_ignores, filters)
     return _tree(files, counts, tones, current, folders, path_ignores)
 
 
+def _in_tree_order(course_dir, paths):
+    """
+    Paths in the order the tree lists them: in each folder its folders first
+    (a folder's notes about itself before what is in it), then its files,
+    each by name.
+
+    Args:
+        course_dir (Path): The course folder.
+        paths (Iterable[str]): Files and folders of the course.
+
+    Returns:
+        list[str]: The paths, in that order.
+    """
+    course_dir = Path(course_dir)
+
+    def place(path):
+        parts = path.split("/")
+        last = 0 if (course_dir / path).is_dir() else 1
+        return [(0, part) for part in parts[:-1]] + [(last, parts[-1])]
+
+    return sorted(paths, key=place)
+
+
+def _neighbours(course_dir, page, counts):
+    """The files (or folders) with notes shown just before and after a page,
+    in tree order: ("", "") at the course's ends."""
+    order = _in_tree_order(course_dir, {*(p for p, n in counts.items() if n), page})
+    at = order.index(page)
+    previous = order[at - 1] if at > 0 else ""
+    following = order[at + 1] if at + 1 < len(order) else ""
+    return previous, following
+
+
 def _is_page(path):
     return path.lower().endswith(".md")
 
@@ -594,6 +627,7 @@ def _reader_context(state, params, with_tree=False):
         if kind == PAGE
         else None,
         "notes": items,
+        "neighbours": _neighbours(session.course_dir, page, counts) if page else None,
         "missing": kind == MISSING,
         **_ask_context(state, page),
     }

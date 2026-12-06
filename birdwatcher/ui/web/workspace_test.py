@@ -315,6 +315,38 @@ def test_a_file_opens_in_the_editor_from_its_header(tmp_path):
     assert 'class="notice error"' in html(response)
 
 
+# Moving note by note across files
+
+
+def neighbours(client, page, **params):
+    """The files with notes before and after `page`, as its reader names them."""
+    part = html(client.get("/files/reader/", {"page": page, **params}))
+    found = re.search(
+        r'id="note-neighbours" data-previous="([^"]*)" data-next="([^"]*)"', part
+    )
+    assert found, "the reader names its neighbours"
+    return found.groups()
+
+
+def test_the_reader_names_the_files_with_notes_on_either_side_in_tree_order(tmp_path):
+    client, _, _, _ = with_files(tmp_path, [BROKEN, SECOND, SCRIPT, FOLDER_NOTE])
+    # As the tree lists them: a folder's folders first (its own notes before
+    # what is in it), then its files.
+    assert neighbours(client, "docs/Labs") == ("", "docs/js/app.js")
+    assert neighbours(client, "docs/js/app.js") == ("docs/Labs", "docs/A.md")
+    assert neighbours(client, "docs/A.md") == ("docs/js/app.js", "docs/B.md")
+    assert neighbours(client, "docs/B.md") == ("docs/A.md", "")  # the course's end
+
+
+def test_files_whose_notes_are_all_hidden_are_passed_over(tmp_path):
+    hint = Finding("links", Severity.INFO, "docs/S.md", 1, "Only a hint.")
+    client, _, _, _ = with_files(tmp_path, [BROKEN, hint, SECOND])
+    assert neighbours(client, "docs/A.md") == ("", "docs/B.md")  # info hidden
+    shown = {"filters": "1", "sev": ["error", "warning", "info"]}
+    assert neighbours(client, "docs/A.md", **shown) == ("", "docs/B.md")
+    assert neighbours(client, "docs/B.md", **shown) == ("docs/A.md", "docs/S.md")
+
+
 # Ignoring files and folders
 
 WITH_IGNORED = {"filters": "1", "sev": ["error", "warning"], "ignored": "1"}

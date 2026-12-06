@@ -59,6 +59,7 @@
   </form>
 </header>
 <div class="reader-body">
+  <div id="note-neighbours" data-previous="{{ neighbours.0 }}" data-next="{{ neighbours.1 }}" hidden></div>
   {% if rows is None %}
   <div class="notes-only">
     {% if missing %}<p class="empty">That file is not in the course (it may have been moved or deleted).</p>
