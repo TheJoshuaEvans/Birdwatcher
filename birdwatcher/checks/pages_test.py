@@ -192,6 +192,20 @@ def test_page_links_leaves_out_what_is_not_a_link(text, expected):
     assert page_links(text) == expected
 
 
+@pytest.mark.parametrize(
+    ("line", "html"),
+    [
+        ('<a href="https://code.visualstudio.com ">VS Code</a>', False),
+        ('<a href="https://code.visualstudio.com ">VS Code</a>', True),
+        ('<a href=" https://code.visualstudio.com\t">VS Code</a>', True),
+        ("[VS Code](<https://code.visualstudio.com >)", False),
+    ],
+    ids=["in-markdown", "in-html", "both-sides", "angled"],
+)
+def test_page_links_drop_spaces_around_a_target_as_browsers_do(line, html):
+    assert page_links(f"{line}\n", html=html) == [(1, "https://code.visualstudio.com")]
+
+
 def test_page_links_in_html_leave_out_code_examples():
     text = (
         '<pre class="md-fences">&lt;link href="mobile.css"&gt;\n'

@@ -166,15 +166,17 @@ def page_links(text, html=False):
 
     Returns:
         list[tuple[int, str]]: (line number, target) in page order, the
-            target exactly as written (angle brackets around it removed).
+            target as written, without the angle brackets or spaces around it
+            (browsers drop those too).
     """
     if html:
         # Blank the blocks out character by character so line numbers stay true.
         text = STYLE_OR_SCRIPT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
         return [
-            (number, match.group("bare"))
+            (number, match.group("bare").strip())
             for number, line in enumerate(text.split("\n"), start=1)
             for match in HTML_ATTRIBUTE.finditer(line)
+            if match.group("bare").strip()
         ]
     found = []
     for number, line in enumerate(prose_lines(text), start=1):
@@ -189,7 +191,9 @@ def page_links(text, html=False):
             for match in pattern.finditer(line):
                 group = "angled" if match.groupdict().get("angled") else "bare"
                 targets.append((match.start(group), match.group(group)))
-        found.extend((number, target) for _, target in sorted(targets))
+        found.extend(
+            (number, target.strip()) for _, target in sorted(targets) if target.strip()
+        )
     return found
 
 
