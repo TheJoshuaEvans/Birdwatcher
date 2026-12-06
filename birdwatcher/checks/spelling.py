@@ -55,6 +55,10 @@ LEFT_OUT = re.compile(
 # Any letters, so a name such as Castañón stays one token (and is left out);
 # ’ is a typographic apostrophe.
 TOKEN = re.compile(r"[\w'\N{RIGHT SINGLE QUOTATION MARK}]+")
+# Tokens joined by hyphens ("Berners-Lee"), which a word list can know whole.
+RUN = re.compile(
+    r"[\w'\N{RIGHT SINGLE QUOTATION MARK}]+(?:-[\w'\N{RIGHT SINGLE QUOTATION MARK}]+)*"
+)
 CONTRACTION = re.compile(r"(?:n't|'s|'re|'ve|'ll|'d|'m)$", re.IGNORECASE)
 PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
 INLINE_CODE = re.compile(r"(`+).+?\1")
@@ -78,7 +82,7 @@ class Word:
     standalone: bool
 
 
-def words_in(line):
+def words_in(line, whole_known=None):
     """
     The words of a line worth checking.
 
@@ -90,8 +94,16 @@ def words_in(line):
     "didn’t" gives "did"). Parts in capitals (acronyms), with digits, or
     shorter than MIN_LENGTH are left out.
 
+    A compound, a token with more than one part ("FileZilla") or tokens
+    joined by hyphens ("Berners-Lee", "Sohl-Dickstein's"), gives no words at
+    all when whole_known says yes to it as written (without a contraction's
+    ending): a word list that knows the whole quiets its parts there, and
+    only there.
+
     Args:
         line (str): One line of a page or file.
+        whole_known (Callable[[str], bool] | None): Whether a compound is a
+            known word as a whole; None splits every compound.
 
     Returns:
         list[Word]: In line order.
@@ -99,24 +111,39 @@ def words_in(line):
     # Blank out what is left out, keeping every other character's column.
     line = LEFT_OUT.sub(lambda match: " " * len(match.group(0)), line)
     words = []
-    for token in TOKEN.finditer(line):
-        text, start = token.group(0), token.start()
-        text = text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")
-        if not text.isascii():
-            continue  # letters outside English
-        stripped = text.lstrip("'")
-        start += len(text) - len(stripped)
-        text = CONTRACTION.sub("", stripped.rstrip("'"))
-        if not text or "'" in text or any(c.isdigit() for c in text):
+    for run in RUN.finditer(line):
+        if whole_known is not None and _known_whole(run.group(0), whole_known):
             continue
-        parts = list(PART.finditer(text))
-        whole = len(parts) == 1 and parts[0].group(0) == text
-        for part in parts:
-            word = part.group(0)
-            if len(word) < MIN_LENGTH or word.isupper():
-                continue
-            words.append(Word(word, start + part.start(), whole))
+        for token in TOKEN.finditer(run.group(0)):
+            words += _token_words(token.group(0), run.start() + token.start())
     return words
+
+
+def _known_whole(text, whole_known):
+    """Whether a run of a line is a compound that whole_known knows."""
+    text = text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'").strip("'")
+    text = CONTRACTION.sub("", text)
+    compound = "-" in text or len(PART.findall(text)) > 1
+    return compound and text.isascii() and whole_known(text)
+
+
+def _token_words(text, start):
+    """The words of one token at column `start` (see words_in)."""
+    text = text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")
+    if not text.isascii():
+        return []  # letters outside English
+    stripped = text.lstrip("'")
+    start += len(text) - len(stripped)
+    text = CONTRACTION.sub("", stripped.rstrip("'"))
+    if not text or "'" in text or any(c.isdigit() for c in text):
+        return []
+    parts = list(PART.finditer(text))
+    whole = len(parts) == 1 and parts[0].group(0) == text
+    return [
+        Word(part.group(0), start + part.start(), whole)
+        for part in parts
+        if len(part.group(0)) >= MIN_LENGTH and not part.group(0).isupper()
+    ]
 
 
 def check_spelling(repo_root, skip=None):
@@ -166,7 +193,7 @@ def check_spelling(repo_root, skip=None):
         if _left_out(page, path, ignored):
             continue
         for number, line, code_spans in _lines(page):
-            for word in words_in(line):
+            for word in words_in(line, lambda whole: verdict(whole) is None):
                 found = verdict(word.text)
                 if found is None:
                     continue

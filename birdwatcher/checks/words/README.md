@@ -5,10 +5,16 @@ Code Spell Checker uses: the `@cspell/dict-*` packages on npm, by Street Side
 Software, under the MIT license (each package's license is in `licenses/`).
 Refresh them with `uv run python tools/update_word_lists.py`.
 
-`birdwatcher.txt` is kept by hand, for words those dictionaries miss that
-any course might use (libraries, data science, everyday tech words); the
-refresh leaves it alone. Names and a course's own terms belong in that
-course's `cspell.json` instead.
+Two lists are kept by hand, and the refresh leaves them alone:
+`birdwatcher.txt` for words those dictionaries miss that a course may use
+(rare but real words, jargon, libraries, data science, everyday tech words),
+and `names.txt` for proper nouns (people, places, products, sites, and the
+names in the courses' examples). A course's own words can also go in its
+`cspell.json`.
+
+An entry may be a compound, a CamelCase word or words joined by hyphens
+(`FileZilla`, `Berners-Lee`): it quiets its parts only where they appear
+together, so `Zilla` on its own is still checked.
 
 | Package | Version | License | Words |
 |---|---|---|---|

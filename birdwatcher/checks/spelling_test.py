@@ -81,6 +81,28 @@ def test_words_with_letters_outside_english_are_left_out():
     ]
 
 
+def known_as(*wholes):
+    """A whole_known test that knows these words (any case)."""
+    return lambda text: text.lower() in {whole.lower() for whole in wholes}
+
+
+def test_a_known_camel_case_word_gives_none_of_its_parts():
+    line = "Upload it with FileZilla, then Zilla alone"
+    words = words_in(line, whole_known=known_as("FileZilla"))
+    assert [w.text for w in words] == ["Upload", "with", "then", "Zilla", "alone"]
+    assert texts(line).count("Zilla") == 2  # without the known whole, both
+
+
+def test_a_known_hyphenated_word_gives_none_of_its_parts():
+    line = "Sohl-Dickstein's paper and Ward-Dickstein too"
+    words = words_in(line, whole_known=known_as("Sohl-Dickstein"))
+    assert [w.text for w in words] == ["paper", "Ward", "Dickstein"]
+
+
+def test_hyphens_still_split_words_nobody_listed():
+    assert texts("A state-of-the-art take-away") == ["state", "take", "away"]
+
+
 def write(root, path, text):
     file = root / path
     file.parent.mkdir(parents=True, exist_ok=True)
@@ -150,8 +172,11 @@ def test_a_british_spelling_is_info_with_the_american_one(tmp_path):
         ("docs/app.js", "button.onclick = () => localStorage.clear();\n"),
         ("docs/site.css", ".box { flexbox: none; }\n"),
         ("docs/Page.md", "Install Jupyter and scikit-learn with pip.\n"),
+        ("docs/Page.md", "Write the deliverables and wireframes with Vitest.\n"),
+        ("docs/Page.md", "Upload it with FileZilla, as Berners-Lee's web intended.\n"),
+        ("docs/Page.md", "Kurzweil, Rosenblatt and Haverbeke read Moodle.\n"),
     ],
-    ids=["python", "javascript", "css", "software-terms"],
+    ids=["python", "javascript", "css", "software-terms", "own", "compounds", "names"],
 )
 def test_code_and_software_words_are_built_in(tmp_path, path, text):
     write(tmp_path, path, text)
@@ -164,6 +189,20 @@ def test_the_course_word_list_is_respected(tmp_path):
     )
     write(tmp_path, "docs/Page.md", "The datset has a colour.\n")
     assert check_spelling(tmp_path) == []
+
+
+def test_a_listed_compound_is_known_only_as_a_whole(tmp_path):
+    (tmp_path / "cspell.json").write_text(
+        json.dumps({"words": ["FileZilla", "Berners-Lee"]}), encoding="utf-8"
+    )
+    write(
+        tmp_path,
+        "docs/Page.md",
+        "Upload with FileZilla, as Tim Berners-Lee's web intended.\n"
+        "Zilla alone and Berners alone are still odd.\n",
+    )
+    words = sorted(f.message.split("'")[1] for f in check_spelling(tmp_path))
+    assert words == ["Berners", "Zilla"]
 
 
 @pytest.mark.parametrize(
