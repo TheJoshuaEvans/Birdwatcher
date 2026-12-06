@@ -127,9 +127,9 @@ def test_a_page_is_rendered_with_each_note_beside_its_block(tmp_path):
     (state.session.course_dir / "docs" / "A.md").write_text(MARKDOWN, encoding="utf-8")
     page = client.get("/pages/", {"page": "docs/A.md"})
     body = html(page)
-    assert "<h1>Title</h1>" in body
+    assert '<h1 id="title">Title</h1>' in body  # with the id the site gives it
     block = re.search(
-        r'<div class="block[^"]*" data-start="3" data-end="3">.*?</div>\s*<div class="notes">(.*?)</div>\s*</div>',
+        r'<div class="block[^"]*" data-start="3" data-end="3"[^>]*>.*?</div>\s*<div class="notes">(.*?)</div>\s*</div>',
         body,
         re.DOTALL,
     )
@@ -142,12 +142,74 @@ def test_a_page_that_is_not_there_says_so(tmp_path):
     assert "not in the course" in text(client.get("/pages/", {"page": "docs/nope.md"}))
 
 
-def test_info_notes_can_be_shown_on_a_page(tmp_path):
-    client, _, _, _ = course_page(tmp_path, [NOTE])
-    page_without = text(client.get("/pages/", {"page": "docs/B.md"}))
-    page_with = text(client.get("/pages/", {"page": "docs/B.md", "info": "1"}))
-    assert "A note." not in page_without
-    assert "A note." in page_with
+ALL = {"filters": "1", "sev": ["error", "warning", "info"]}
+
+
+def test_pages_have_the_lists_filters_with_counts(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN, SECOND, NOTE])
+    page = client.get("/pages/", {"page": "docs/B.md"})
+    shown = text(page)
+    for chip in ("Errors 1", "Warnings 1", "Info 1", "Fixed 0", "Ignored 0"):
+        assert chip in shown
+    assert "A note." not in shown  # info is hidden by default, as on the list
+    with_info = text(client.get("/pages/", {"page": "docs/B.md", **ALL}))
+    assert "A note." in with_info
+
+
+def test_the_severities_chosen_on_pages_are_the_lists_too(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN, NOTE])
+    client.get("/pages/", {"page": "docs/B.md", **ALL})
+    assert "A note." in text(client.get("/findings/"))
+
+
+def test_moving_between_pages_keeps_the_filters(tmp_path):
+    client, _, _, _ = course_page(tmp_path, [BROKEN, NOTE])
+    page = client.get("/pages/", {"page": "docs/A.md", **ALL})
+    [link] = re.findall(r'href="(/pages/\?page=docs(?:%2F|/)B\.md[^"]*)"', html(page))
+    assert "sev=info" in link.replace("&amp;", "&")
+
+
+def test_fixed_and_ignored_notes_show_when_chosen(tmp_path):
+    client, state, _, checks = course_page(tmp_path, [BROKEN, SECOND])
+    checks.links = [SECOND]
+    client.post("/act/fix/", {"f": key(BROKEN)})
+    settled(state)
+    client.post("/act/ignore/", {"f": key(SECOND)})
+    shown = html(client.get("/pages/", {"page": "docs/A.md"}))
+    assert "FIXED" in text_of(shown)  # fixed notes show by default, as on the list
+    assert 'data-act="undo"' in shown
+    hidden = client.get("/pages/", {"page": "docs/B.md"})
+    assert "Second problem." not in text(hidden)
+    ignored = client.get(
+        "/pages/",
+        {"page": "docs/B.md", "filters": "1", "sev": ["warning"], "ignored": "1"},
+    )
+    assert "IGNORED" in text(ignored)
+    assert 'data-act="unignore"' in html(ignored)
+
+
+def test_each_block_carries_the_tone_of_its_worst_note(tmp_path):
+    client, state, _, _ = course_page(tmp_path, [BROKEN, NOTE])
+    (state.session.course_dir / "docs" / "A.md").write_text(MARKDOWN, encoding="utf-8")
+    body = html(client.get("/pages/", {"page": "docs/A.md"}))
+    assert re.search(r'data-start="3" data-end="3" data-tone="error"', body)
+    assert (
+        'data-nav="next"' in body and 'data-nav="previous"' in body
+    )  # the note buttons
+
+
+def test_a_page_links_to_its_published_copy(tmp_path):
+    client, state, _, _ = course_page(tmp_path, [BROKEN])
+    page = html(client.get("/pages/", {"page": "docs/A.md"}))
+    assert 'data-act="view-site"' not in page  # no GitHub repository known
+    marker = state.session.course_dir / ".birdwatcher-repo"
+    marker.write_text("lcc-cit/CS212-CourseMaterials\n", encoding="utf-8")
+    page = html(client.get("/pages/", {"page": "docs/A.md"}))
+    assert 'href="https://lcc-cit.github.io/CS212-CourseMaterials/A.html"' in page
+
+
+def text_of(body):
+    return " ".join(re.sub(r"<[^>]+>", " ", body).split())
 
 
 @pytest.mark.parametrize("address", ["/", "/review/", "/pages/", "/findings/"])

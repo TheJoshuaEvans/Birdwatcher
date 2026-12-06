@@ -940,23 +940,73 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
   align-self: center;
   flex-shrink: 0;
 }
-.tree a .n.err { background: var(--error); }
+.tree a .n[class*="tone-"] { background: var(--tone); }
 
-.reader { overflow: auto; min-height: 0; }
+.reader-wrap { position: relative; min-height: 0; min-width: 0; display: flex; }
+.reader { overflow: auto; min-height: 0; flex: 1; }
+
+/* The minimap: each note's block as a tick, the visible part as a box. */
+.minimap {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  cursor: pointer;
+  z-index: 3;
+}
+.minimap .tick {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  min-height: 3px;
+  border-radius: 2px;
+  background: var(--tone);
+}
+.minimap-view {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+  pointer-events: none;
+}
+
+.note-nav {
+  position: absolute;
+  right: 36px;
+  bottom: 22px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.note-nav button { border-radius: 999px; width: 34px; height: 34px; padding: 0; justify-content: center; font-size: 1rem; }
+.note-at { font-size: 0.8rem; color: var(--muted); min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
+.note-nav[hidden] { display: none; }
 .reader-head {
   position: sticky;
   top: 0;
   z-index: 2;
   background: var(--bg);
-  padding: 16px 40px 12px;
+  padding: 14px 56px 12px 40px;
   border-bottom: 1px solid var(--border);
   display: flex;
   gap: 14px;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
 }
 .reader-head h1 { margin: 0; font-size: 1.25rem; }
-.reader-body { padding: 24px 40px 80px; }
+.reader-body { padding: 24px 56px 96px 40px; } /* clear of the minimap and the note buttons */
+.reader-title { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+.reader-head .chips { flex: 0 1 auto; }
 .block-row { display: grid; grid-template-columns: minmax(0, 720px) minmax(280px, 380px); gap: 28px; }
 .block, .block-gap { padding: 2px 16px; border-left: 3px solid transparent; border-radius: 4px; }
 .block { font-family: var(--serif); font-size: 1.05rem; line-height: 1.65; overflow-wrap: anywhere; }
@@ -966,9 +1016,35 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
 .block table { border-collapse: collapse; font-family: var(--font); font-size: 0.88rem; }
 .block td, .block th { border: 1px solid var(--border); padding: 4px 8px; }
 .block img { max-width: 100%; }
-.block.noted { background: color-mix(in srgb, var(--warning-soft) 55%, transparent); border-left-color: var(--warning); }
-.block.error { background: color-mix(in srgb, var(--error-soft) 55%, transparent); border-left-color: var(--error); }
+/* One colour per tone, everywhere: the badge's colours. */
+.tone-error { --tone: var(--error); --tone-soft: var(--error-soft); }
+.tone-warning { --tone: var(--warning); --tone-soft: var(--warning-soft); }
+.tone-info { --tone: var(--info); --tone-soft: var(--info-soft); }
+.tone-fixed { --tone: var(--fixed); --tone-soft: var(--fixed-soft); }
+.tone-ignored { --tone: var(--ignored); --tone-soft: var(--ignored-soft); }
+.block[data-tone] { background: color-mix(in srgb, var(--tone-soft) 60%, transparent); border-left-color: var(--tone); }
 .block.lit { outline: 2px solid var(--accent); }
+
+/* What the course's site adds to its pages: a table of contents for [TOC],
+   footnotes, and Mermaid diagrams. */
+.block .toc {
+  display: inline-block;
+  font-family: var(--font);
+  font-size: 0.95rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 22px 8px 4px;
+}
+.block .toc ul { margin: 6px 0; padding-left: 24px; }
+.block .toc .toc-h3 { margin-left: 18px; list-style-type: circle; }
+.block .toc .toc-h4 { margin-left: 36px; list-style-type: square; }
+.block .footnotes { font-size: 0.92rem; border-top: 1px solid var(--border); margin-top: 8px; }
+.block .footnotes ol { padding-left: 22px; }
+.block .footnote-back { text-decoration: none; }
+.block sup a { text-decoration: none; padding: 0 2px; }
+.block pre.mermaid { background: #ffffff; text-align: center; font-family: var(--font); } /* as on the site */
+.block pre.mermaid:not([data-processed]) { font-family: var(--mono); text-align: left; color: var(--muted); }
 .notes { display: grid; gap: 10px; align-content: start; padding: 4px 0; }
 .note {
   padding: 12px 14px;
@@ -980,7 +1056,8 @@ ins { background: color-mix(in srgb, var(--fixed) 28%, transparent); text-decora
   background: var(--surface);
   border: 1px solid var(--border);
 }
-.note:hover { border-color: var(--accent); }
+.note[data-tone] { border-left: 4px solid var(--tone); }
+.note:hover { border-color: var(--accent); border-left-color: var(--tone, var(--accent)); }
 .note-head { display: flex; gap: 8px; align-items: center; }
 .note .line {
   font-family: var(--mono);

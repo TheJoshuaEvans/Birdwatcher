@@ -6,12 +6,28 @@ marked.
 Joshua Evans, 2026-12-05 (written with Claude Opus 5.5)
 """
 
+import re
+from collections import Counter
+
 import markdown
 import nh3
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
+from birdwatcher.checks.anchors import ATX_HEADING, EXPLICIT_ID, heading_id
+
 MARKDOWN_EXTENSIONS = ["fenced_code", "tables", "sane_lists"]
+TOC_MARKER = "[TOC]"  # Typora's, which the course's site turns into a table of contents
+TOC_LEVELS = (2, 4)  # the heading levels the site's table of contents lists
+TOC_SKIPS = frozenset({"contents", "table of contents"})
+MERMAID_FENCE = re.compile(r"^```[ \t]*mermaid[ \t]*\n(.*?)\n```$", re.DOTALL)
+FOOTNOTE_REFERENCE = re.compile(r"\[\^([^\]\s]+)\](?!:)")
+FOOTNOTE_DEFINITION = re.compile(r"^\[\^([^\]\s]+)\]:[ \t]?(.*)$")
+# A footnote reference passes through Markdown and nh3 between two characters
+# from Unicode's private use area, then becomes a link.
+REF_START, REF_END = "", ""
+REF_TOKEN = re.compile(f"{REF_START}(.+?){REF_END}")
+TAG = re.compile(r"<[^>]+>")
 
 
 def render_markdown(text):
@@ -28,6 +44,151 @@ def render_markdown(text):
     """
     html = markdown.markdown(text, extensions=MARKDOWN_EXTENSIONS)
     return mark_safe(nh3.clean(html))  # safe: nh3 has just cleaned it
+
+
+def render_page(blocks):
+    """
+    Render a page's blocks as the course's published site shows them: each
+    block as render_markdown does, and also
+
+    - headings with the ids kramdown gives them (checks.anchors.heading_id;
+      repeats numbered "-1", "-2"...; an explicit "{#id}" wins), so links to
+      a section of the page lead to it;
+    - a block that is just "[TOC]" as a table of contents linking to the
+      page's h2 to h4 headings, leaving out one called "Contents" or "Table
+      of contents" (as the site's own script does);
+    - footnotes as kramdown makes them: each reference "[^name]" a numbered
+      superscript link (in order of first reference) to its note, and blocks
+      of definitions ("[^name]: text") a list of the notes, each linking
+      back;
+    - a ```mermaid code block as <pre class="mermaid"> holding its source,
+      for Mermaid to draw in the browser (as the site's own script does).
+
+    Args:
+        blocks (Sequence[Block]): The page's blocks (session.pages).
+
+    Returns:
+        list[SafeString]: Each block's HTML, in order.
+    """
+    headings = _headings(blocks)
+    definitions, definition_blocks = _footnote_definitions(blocks)
+    numbers = {}
+    for index, block in enumerate(blocks):
+        if index not in definition_blocks:
+            for name in FOOTNOTE_REFERENCE.findall(block.text):
+                numbers.setdefault(name, len(numbers) + 1)
+    rendered = []
+    for index, block in enumerate(blocks):
+        text = block.text.strip()
+        mermaid = MERMAID_FENCE.match(text)
+        if text == TOC_MARKER:
+            rendered.append(_toc(headings.values()))
+        elif mermaid:
+            # Safe: the diagram's source is escaped; Mermaid reads it as text.
+            rendered.append(
+                mark_safe(f'<pre class="mermaid">{escape(mermaid[1])}</pre>')
+            )
+        elif index in definition_blocks:
+            rendered.append(_footnotes(definition_blocks[index], definitions, numbers))
+        else:
+            rendered.append(_block_html(block.text, headings.get(index), numbers))
+    return rendered
+
+
+def _headings(blocks):
+    """Block index -> (level, source text, id) for blocks starting with a heading."""
+    headings, seen = {}, Counter()
+    for index, block in enumerate(blocks):
+        first = block.text.split("\n", 1)[0]
+        match = ATX_HEADING.match(first)
+        if not match or not match[1]:
+            continue
+        text = match[1]
+        explicit = EXPLICIT_ID.search(text)
+        if explicit:
+            text, heading = text[: explicit.start()], explicit[1]
+        else:
+            base = heading_id(text)
+            heading = base if seen[base] == 0 else f"{base}-{seen[base]}"
+            seen[base] += 1
+        level = len(first.lstrip()) - len(first.lstrip().lstrip("#"))
+        headings[index] = (level, text, heading)
+    return headings
+
+
+def _footnote_definitions(blocks):
+    """The footnotes' texts by name, and which blocks define which names."""
+    definitions, blocks_defining = {}, {}
+    for index, block in enumerate(blocks):
+        if not FOOTNOTE_DEFINITION.match(block.text.split("\n", 1)[0]):
+            continue
+        names = []
+        for line in block.text.split("\n"):
+            match = FOOTNOTE_DEFINITION.match(line)
+            if match:
+                names.append(match[1])
+                definitions[match[1]] = match[2]
+            elif names:
+                definitions[names[-1]] += "\n" + line
+        blocks_defining[index] = names
+    return definitions, blocks_defining
+
+
+def _block_html(text, heading, numbers):
+    if heading is not None:
+        level, source, _ = heading
+        text = "#" * level + " " + source + text[len(text.split("\n", 1)[0]) :]
+    marked = FOOTNOTE_REFERENCE.sub(lambda m: f"{REF_START}{m[1]}{REF_END}", text)
+    html = str(render_markdown(marked))
+
+    def reference(match):
+        name = match[1]
+        if name not in numbers:
+            return f"[^{escape(name)}]"
+        return (
+            f'<sup id="fnref-{escape(name)}"><a href="#fn-{escape(name)}">'
+            f"{numbers[name]}</a></sup>"
+        )
+
+    html = REF_TOKEN.sub(reference, html)
+    if heading is not None:
+        html = re.sub(r"^<h(\d)>", rf'<h\1 id="{escape(heading[2])}">', html, count=1)
+    # Safe: render_markdown cleaned the course's HTML; the footnote links and
+    # heading ids added since are built from escaped names.
+    return mark_safe(html)
+
+
+def _footnotes(names, definitions, numbers):
+    ordered = sorted(names, key=lambda name: numbers.get(name, len(numbers) + 1))
+    items = []
+    for name in ordered:
+        note = str(render_markdown(definitions[name]))
+        back = f' <a href="#fnref-{escape(name)}" class="footnote-back">↩</a>'
+        note = (
+            note[: note.rfind("</p>")] + back + "</p>"
+            if "</p>" in note
+            else note + back
+        )
+        items.append(f'<li id="fn-{escape(name)}">{note}</li>')
+    # Safe: each note was cleaned by render_markdown; names are escaped.
+    return mark_safe(f'<section class="footnotes"><ol>{"".join(items)}</ol></section>')
+
+
+def _toc(headings):
+    links = []
+    for level, text, heading in headings:
+        if not TOC_LEVELS[0] <= level <= TOC_LEVELS[1]:
+            continue
+        shown = TAG.sub("", str(render_markdown(text))).strip()
+        if shown.lower() in TOC_SKIPS:
+            continue
+        links.append(
+            f'<li class="toc-h{level}"><a href="#{escape(heading)}">{shown}</a></li>'
+        )
+    # Safe: the headings' texts come cleaned and tag-free from render_markdown.
+    return mark_safe(
+        f'<nav class="toc" aria-label="Table of contents"><ul>{"".join(links)}</ul></nav>'
+    )
 
 
 def marked_line(text, span):
@@ -58,23 +219,26 @@ def fixed_lines(text, finding):
     marked (<del> and <ins>).
 
     Args:
-        text (str): The finding's line.
+        text (str): The finding's line, as it is now: before the fix, or
+            after it (a fixed finding's line holds the fix's new text).
         finding (Finding): The finding.
 
     Returns:
         tuple[SafeString, SafeString] | None: The line before and after, or
-            None when the fix is not on this line or its text is not there.
+            None when the fix is not on this line or neither its old nor its
+            new text is there.
     """
     fix = finding.fix
-    if (
-        fix is None
-        or fix.line != finding.line
-        or not fix.before
-        or fix.before not in text
-    ):
+    if fix is None or fix.line != finding.line:
         return None
-    at = text.index(fix.before)
-    head, tail = escape(text[:at]), escape(text[at + len(fix.before) :])
+    if fix.before and fix.before in text:
+        found = fix.before
+    elif fix.after and fix.after in text:
+        found = fix.after
+    else:
+        return None
+    at = text.index(found)
+    head, tail = escape(text[:at]), escape(text[at + len(found) :])
     return (
         mark_safe(f"{head}<del>{escape(fix.before)}</del>{tail}"),
         mark_safe(f"{head}<ins>{escape(fix.after)}</ins>{tail}"),

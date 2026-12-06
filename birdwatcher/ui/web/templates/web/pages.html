@@ -1,15 +1,24 @@
 {% extends "web/base.html" %}
 {% block title %}{{ page_name|default:"Pages" }} · Birdwatcher{% endblock %}
 {% block content_class %}fill{% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'web/mermaid.min.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="pages-view">
   <nav class="tree" id="tree" aria-label="The course's pages">
     <input type="search" id="page-filter" placeholder="Find a page" aria-label="Find a page" autocomplete="off">
     {% include "web/_tree.html" with node=tree %}
   </nav>
-  <main class="reader" id="reader" data-line="{{ line }}"
-        hx-get="{% url 'reader' %}?page={{ page|urlencode }}{% if show_info %}&info=1{% endif %}" hx-trigger="findings-changed from:body" hx-swap="innerHTML">
-    {% include "web/_reader.html" %}
-  </main>
+  <div class="reader-wrap">
+    <main class="reader" id="reader" data-line="{{ line }}"
+          hx-get="{% url 'reader' %}?page={{ page|urlencode }}&{{ query }}" hx-trigger="findings-changed from:body" hx-swap="innerHTML">
+      {% include "web/_reader.html" %}
+    </main>
+    <div class="minimap" id="minimap" aria-hidden="true" title="Click to jump there"><div class="minimap-view"></div></div>
+    <div class="note-nav" role="group" aria-label="Notes on this page">
+      <button type="button" data-nav="previous" title="Previous note (p)" aria-label="Previous note">↑</button>
+      <span class="note-at" id="note-at"></span>
+      <button type="button" data-nav="next" title="Next note (n)" aria-label="Next note">↓</button>
+    </div>
+  </div>
 </div>
 {% endblock %}

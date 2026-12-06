@@ -88,7 +88,7 @@ def filters_from(params, state):
     )
 
 
-def _query(filters, **selection):
+def filter_query(filters, **selection):
     values = [(FILTERS_MARK, "1")]
     values += [
         ("sev", severity.value)
@@ -391,7 +391,9 @@ def findings_list(request):
         return _to_setup()
     context = _list_context(state, request.GET)
     response = render(request, "web/_list.html", context)
-    query = _query(context["filters"], f=context["row_key"], g=context["group_id"])
+    query = filter_query(
+        context["filters"], f=context["row_key"], g=context["group_id"]
+    )
     # Replace, not push: the list is fetched again after every action and run.
     response["HX-Replace-Url"] = f"/?{query}"
     return response

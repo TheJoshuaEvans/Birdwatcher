@@ -278,7 +278,128 @@ function landOnPage() {
   }
 }
 
-document.addEventListener("DOMContentLoaded", landOnPage);
+document.addEventListener("DOMContentLoaded", () => {
+  landOnPage();
+  drawMinimap();
+  drawDiagrams();
+});
+
+// Pages: Mermaid diagrams, drawn as the course's site draws them
+
+function drawDiagrams() {
+  const diagrams = [...document.querySelectorAll("#reader pre.mermaid:not([data-processed])")];
+  if (!diagrams.length || !window.mermaid) return;
+  // The site's default theme, light or dark here: diagrams set their own
+  // light fills, which the dark theme's white text would vanish against.
+  window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default" });
+  window.mermaid.run({ nodes: diagrams }).finally(drawMinimap); // diagrams change the page's height
+}
+
+// Links within a page (the table of contents, footnotes, the course's own
+// section links) scroll the reader to their target.
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('#reader a[href^="#"]');
+  if (!link) return;
+  const target = document.getElementById(decodeURIComponent(link.getAttribute("href").slice(1)));
+  const reader = document.getElementById("reader");
+  if (!target || !reader) return;
+  event.preventDefault();
+  centerIn(reader, target);
+  const block = target.closest(".block") || target;
+  document.querySelectorAll(".block.lit").forEach((lit) => lit.classList.remove("lit"));
+  block.classList.add("lit");
+});
+
+// Pages: the minimap and the note buttons
+
+function notedBlocks() {
+  return [...document.querySelectorAll("#reader .block[data-tone]")];
+}
+
+function topIn(pane, element) {
+  return element.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+}
+
+function drawMinimap() {
+  const reader = document.getElementById("reader");
+  const map = document.getElementById("minimap");
+  if (!reader || !map) return;
+  map.querySelectorAll(".tick").forEach((tick) => tick.remove());
+  const total = reader.scrollHeight || 1;
+  const height = map.clientHeight;
+  notedBlocks().forEach((block) => {
+    const tick = document.createElement("span");
+    tick.className = `tick tone-${block.dataset.tone}`;
+    tick.style.top = `${(topIn(reader, block) / total) * height}px`;
+    tick.style.height = `${(block.offsetHeight / total) * height}px`;
+    map.append(tick);
+  });
+  const nav = document.querySelector(".note-nav");
+  if (nav) nav.hidden = notedBlocks().length === 0;
+  followReader();
+}
+
+function followReader() {
+  const reader = document.getElementById("reader");
+  const map = document.getElementById("minimap");
+  if (!reader || !map) return;
+  const total = reader.scrollHeight || 1;
+  const view = map.querySelector(".minimap-view");
+  view.style.top = `${(reader.scrollTop / total) * map.clientHeight}px`;
+  view.style.height = `${(reader.clientHeight / total) * map.clientHeight}px`;
+  const blocks = notedBlocks();
+  const middle = reader.scrollTop + reader.clientHeight / 2;
+  const passed = blocks.filter((block) => topIn(reader, block) <= middle).length;
+  const counter = document.getElementById("note-at");
+  if (counter) counter.textContent = blocks.length ? `${Math.max(passed, 1)} / ${blocks.length}` : "";
+}
+
+function stepNote(by) {
+  const reader = document.getElementById("reader");
+  const blocks = notedBlocks();
+  if (!reader || !blocks.length) return;
+  const middle = reader.scrollTop + reader.clientHeight / 2;
+  const tops = blocks.map((block) => topIn(reader, block) + block.offsetHeight / 2);
+  const target = by > 0
+    ? blocks.find((_, i) => tops[i] > middle + 4) || blocks[blocks.length - 1]
+    : [...blocks].reverse().find((block) => topIn(reader, block) + block.offsetHeight / 2 < middle - 4) || blocks[0];
+  centerIn(reader, target);
+  document.querySelectorAll(".block.lit").forEach((block) => block.classList.remove("lit"));
+  target.classList.add("lit");
+  followReader();
+}
+
+document.addEventListener("click", (event) => {
+  const nav = event.target.closest("[data-nav]");
+  if (nav) {
+    stepNote(nav.dataset.nav === "next" ? 1 : -1);
+    return;
+  }
+  const map = event.target.closest("#minimap");
+  if (map) {
+    const reader = document.getElementById("reader");
+    const share = (event.clientY - map.getBoundingClientRect().top) / map.clientHeight;
+    reader.scrollTop = share * reader.scrollHeight - reader.clientHeight / 2;
+  }
+});
+
+document.addEventListener("scroll", (event) => {
+  if (event.target.id === "reader") followReader();
+}, true);
+
+window.addEventListener("resize", drawMinimap);
+
+document.addEventListener("htmx:afterSwap", (event) => {
+  if (event.target.id === "reader") {
+    drawMinimap();
+    drawDiagrams();
+  }
+});
+
+// Changing a filter chip on Pages shows the page again with the new filters.
+document.addEventListener("change", (event) => {
+  event.target.closest("form[data-autosubmit]")?.submit();
+});
 
 document.addEventListener("mouseover", (event) => {
   const note = event.target.closest(".note[data-line]");
@@ -312,7 +433,11 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   const key = event.key;
-  if (key in VIEW_KEYS) {
+  if (document.getElementById("minimap") && (key === "n" || key === "p")) {
+    stepNote(key === "n" ? 1 : -1);
+  } else if (document.getElementById("minimap") && key === "w") {
+    press(["view-site"]);
+  } else if (key in VIEW_KEYS) {
     window.location.href = VIEW_KEYS[key];
   } else if (key === "r") {
     press(["rerun"]);

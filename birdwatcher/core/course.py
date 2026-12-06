@@ -5,11 +5,14 @@ Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 """
 
 import re
+import urllib.parse
 from pathlib import Path
 
 from birdwatcher.core.run import run_checks
 
 DOCS_FOLDER = "docs"  # where a course publishes its site from, when it has one
+# Pages a folder's own address shows (GitHub Pages serves README.md as the index)
+FOLDER_INDEX_NAMES = frozenset({"index.md", "index.html", "readme.md"})
 REPO_MARKER = ".birdwatcher-repo"  # names the GitHub repository of a copy without git
 ORIGIN_SECTION = '[remote "origin"]'
 GITDIR_PREFIX = "gitdir:"
@@ -118,6 +121,54 @@ def published_site_url(repo):
     """
     owner, name = repo.split("/")
     return f"https://{owner.lower()}.github.io/{name}/"
+
+
+def published_page_url(course_dir, page, fragment=None):
+    """
+    The address a page of a course's site is published at on GitHub Pages:
+    a Markdown page as .html, a folder's own page (index or README) as the
+    folder's address, any other file as it is.
+
+    Args:
+        course_dir (Path): The course folder.
+        page (str): The page, relative to the course folder (in its site
+            folder, see site_folder).
+        fragment (str | None): A section to add as "#fragment".
+
+    Returns:
+        str | None: The address, or None when the course's GitHub repository
+            is not known (see github_repo).
+    """
+    repo = github_repo(course_dir)
+    if repo is None:
+        return None
+    course_dir = Path(course_dir)
+    relative = (course_dir / page).relative_to(site_folder(course_dir))
+    return site_page_url(published_site_url(repo), relative, fragment)
+
+
+def site_page_url(site_url, relative, fragment=None):
+    """
+    The address a page of a published site is at, given the site's address
+    (see published_page_url for how pages map to addresses).
+
+    Args:
+        site_url (str): The site's address, ending in "/".
+        relative (PurePath): The page, relative to the site folder.
+        fragment (str | None): A section to add as "#fragment".
+
+    Returns:
+        str: The address.
+    """
+    if relative.name.lower() in FOLDER_INDEX_NAMES:
+        parent = relative.parent.as_posix()
+        address = "" if parent == "." else f"{parent}/"
+    elif relative.suffix.lower() == ".md":
+        address = relative.with_suffix(".html").as_posix()
+    else:
+        address = relative.as_posix()
+    url = site_url + urllib.parse.quote(address)
+    return url if fragment is None else f"{url}#{fragment}"
 
 
 def check_course(

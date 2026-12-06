@@ -9,7 +9,13 @@ import sys
 import pytest
 
 from birdwatcher.core.findings import Finding, Fix, Severity
-from birdwatcher.ui.web.render import fixed_lines, marked_line, render_markdown
+from birdwatcher.session.pages import Block
+from birdwatcher.ui.web.render import (
+    fixed_lines,
+    marked_line,
+    render_markdown,
+    render_page,
+)
 
 FIXED = Finding("links", Severity.ERROR, "a.md", 3, "m", Fix(3, "#old", "#new"))
 
@@ -52,12 +58,82 @@ def test_a_fix_shows_the_whole_line_with_only_the_change_marked():
     assert after == "[go](<ins>#new</ins>) &amp; on"
 
 
+def test_an_applied_fix_is_found_by_its_new_text():
+    before, after = fixed_lines("[go](#new) & on", FIXED)  # the file now holds the fix
+    assert before == "[go](<del>#old</del>) &amp; on"
+    assert after == "[go](<ins>#new</ins>) &amp; on"
+
+
 def test_a_fix_elsewhere_or_without_its_text_shows_no_lines():
     assert fixed_lines("nothing here", FIXED) is None
     other_line = Finding(
         "links", Severity.ERROR, "a.md", 2, "m", Fix(3, "#old", "#new")
     )
     assert fixed_lines("[go](#old)", other_line) is None
+
+
+# A whole page, as the course's site shows it (kramdown, plus the site's own
+# scripts for [TOC] and Mermaid)
+
+
+def page(*texts):
+    return [Block(n, n, text) for n, text in enumerate(texts, start=1)]
+
+
+def test_headings_get_the_ids_the_published_site_gives_them():
+    html = render_page(
+        page("## Architect & Planner", "## Tokens", "## Tokens", "## Setup {#start}")
+    )
+    assert '<h2 id="architect--planner">' in html[0]
+    assert '<h2 id="tokens">' in html[1]
+    assert '<h2 id="tokens-1">' in html[2]  # a repeat is numbered
+    assert '<h2 id="start">Setup</h2>' in html[3]  # an explicit id wins
+
+
+def test_toc_lists_the_pages_sections_like_the_sites_script():
+    html = render_page(
+        page(
+            "# Title", "## Contents", "[TOC]", "## Overview", "### Tokens", "##### Deep"
+        )
+    )
+    toc = html[2]
+    assert 'class="toc"' in toc
+    assert '<a href="#overview">Overview</a>' in toc
+    assert '<a href="#tokens">Tokens</a>' in toc
+    assert "Contents" not in toc  # the heading above the list is left out
+    assert "Title" not in toc and "Deep" not in toc  # only h2 to h4
+
+
+def test_footnotes_link_both_ways_numbered_in_order():
+    html = render_page(
+        page("A claim.[^b] Another.[^a]", "[^a]: First note.\n[^b]: Second *note*.")
+    )
+    assert '<sup id="fnref-b"><a href="#fn-b">1</a></sup>' in html[0]
+    assert '<sup id="fnref-a"><a href="#fn-a">2</a></sup>' in html[0]
+    notes = html[1]
+    assert notes.index('id="fn-b"') < notes.index('id="fn-a"')  # in reference order
+    assert "<em>note</em>" in notes
+    assert 'href="#fnref-a"' in notes
+
+
+def test_a_mermaid_diagram_is_left_for_mermaid_to_draw():
+    [html] = render_page(page('```mermaid\ngraph TD\n  A["<b>x</b>"] --> B\n```'))
+    assert html.startswith('<pre class="mermaid">')
+    assert "&lt;b&gt;x&lt;/b&gt;" in html  # the source as text, for Mermaid to read
+    assert "<code" not in html
+
+
+def test_a_whole_page_still_cannot_run_anything():
+    html = "".join(
+        render_page(
+            page(
+                "<script>alert(1)</script>",
+                "x[^n]",
+                "[^n]: <img src=x onerror=alert(1)>",
+            )
+        )
+    )
+    assert "<script" not in html and "onerror" not in html
 
 
 if __name__ == "__main__":

@@ -2,12 +2,21 @@
 <p class="empty">This course has no Markdown pages to show.</p>
 {% else %}
 <header class="reader-head">
-  <h1>{{ page_name }}</h1>
-  <span class="muted mono small">{{ folder }}</span>
-  <span class="muted">{{ notes|length }} note{{ notes|length|pluralize }}</span>
-  <span class="push actions tight">
-    <a class="pill{% if show_info %} active{% endif %}" href="/pages/?page={{ page|urlencode }}{% if not show_info %}&info=1{% endif %}">Info notes</a>
-  </span>
+  <div class="reader-title">
+    <h1>{{ page_name }}</h1>
+    <span class="muted mono small">{{ folder }}</span>
+    <span class="muted">{{ notes|length }} note{{ notes|length|pluralize }}</span>
+    {% if site_url %}<a class="button small" data-act="view-site" href="{{ site_url }}" target="_blank" rel="noopener noreferrer" title="{{ site_url }} (w)">View on site ↗</a>{% endif %}
+  </div>
+  <form class="chips" method="get" action="/pages/" data-autosubmit aria-label="Show">
+    <input type="hidden" name="page" value="{{ page }}">
+    <input type="hidden" name="filters" value="1">
+    {% for chip in chips %}
+    <label class="chip {{ chip.value }}"><input type="checkbox" name="sev" value="{{ chip.value }}"{% if chip.checked %} checked{% endif %}> {{ chip.name }} <span class="chip-count">{{ chip.count }}</span></label>
+    {% endfor %}
+    <label class="chip fixed"><input type="checkbox" name="fixed" value="1"{% if filters.show_fixed %} checked{% endif %}> Fixed <span class="chip-count">{{ fixed_count }}</span></label>
+    <label class="chip ignored"><input type="checkbox" name="ignored" value="1"{% if filters.show_ignored %} checked{% endif %}> Ignored <span class="chip-count">{{ ignored_count }}</span></label>
+  </form>
 </header>
 <div class="reader-body">
   {% if missing %}
@@ -19,7 +28,7 @@
   </div>
   {% else %}
     {% if loose %}<div class="block-row"><div class="block-gap muted small">Notes about the whole page</div><div class="notes">{% for item in loose %}{% include "web/_note.html" %}{% endfor %}</div></div>{% endif %}
-    {% for row in rows %}<div class="block-row"><div class="block {{ row.tone }}" data-start="{{ row.block.start }}" data-end="{{ row.block.end }}">{{ row.html }}</div>
+    {% for row in rows %}<div class="block-row"><div class="block{% if row.tone %} tone-{{ row.tone }}{% endif %}" data-start="{{ row.block.start }}" data-end="{{ row.block.end }}"{% if row.tone %} data-tone="{{ row.tone }}"{% endif %}>{{ row.html }}</div>
 <div class="notes">{% for item in row.notes %}{% include "web/_note.html" %}{% endfor %}</div>
 </div>
     {% endfor %}

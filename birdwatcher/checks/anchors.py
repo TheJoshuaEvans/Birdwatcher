@@ -22,12 +22,10 @@ from birdwatcher.checks.pages import (
     read_page,
     site_pages,
 )
-from birdwatcher.core.course import site_folder
+from birdwatcher.core.course import site_folder, site_page_url
 from birdwatcher.core.findings import Destination, Finding, Fix, Severity
 
 CHECK = "broken-section-link"
-# Pages a folder's own address shows (GitHub Pages serves README.md as the index)
-FOLDER_INDEX_NAMES = frozenset({"index.md", "index.html", "readme.md"})
 ALWAYS_PRESENT = frozenset({"", "top"})  # browsers scroll to the top for these
 SUGGESTION_CUTOFF = 0.6  # difflib similarity needed to suggest an existing id
 
@@ -236,15 +234,7 @@ def _published_url(page, docs, site_url, fragment):
     """A site page's published address with a #fragment, or None without a site."""
     if site_url is None:
         return None
-    relative = page.relative_to(docs)
-    if relative.name.lower() in FOLDER_INDEX_NAMES:
-        parent = relative.parent.as_posix()
-        address = "" if parent == "." else f"{parent}/"
-    elif relative.suffix.lower() == ".md":
-        address = relative.with_suffix(".html").as_posix()
-    else:
-        address = relative.as_posix()
-    return f"{site_url}{urllib.parse.quote(address)}#{fragment}"
+    return site_page_url(site_url, page.relative_to(docs), fragment)
 
 
 def _message(page, target, target_page, suggestion, repo_root):

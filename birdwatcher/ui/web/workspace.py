@@ -21,16 +21,26 @@ from django.views.decorators.http import require_POST
 
 from birdwatcher.checks.spelling import word_of
 from birdwatcher.checks.spelling_triage import KEEP
+from birdwatcher.core.course import published_page_url
 from birdwatcher.core.findings import Severity
 from birdwatcher.session.course import ERROR, WARNING, Notice
 from birdwatcher.session.pages import course_pages, page_blocks
+from birdwatcher.session.rows import FIXED, IGNORED, OPEN
 from birdwatcher.session.view import overview, problem_span, review_queue
 from birdwatcher.ui.web.context import take_notices
-from birdwatcher.ui.web.findings import answer
-from birdwatcher.ui.web.render import fixed_lines, marked_line, render_markdown
+from birdwatcher.ui.web.findings import (
+    SEVERITY_NAMES,
+    answer,
+    filter_query,
+    filters_from,
+)
+from birdwatcher.ui.web.render import fixed_lines, marked_line, render_page
 from birdwatcher.ui.web.site import app_state
 
 UP_NEXT = 4  # findings shown after the review's card
+# The colours of notes, blocks, pages and the minimap, the most pressing first:
+# a block or page takes the tone of its most pressing note.
+TONES = ("error", "warning", "info", FIXED, IGNORED)
 CARD_CONTEXT = 2  # lines shown above and below a review card's line
 OPEN_DEPTH = 2  # folder levels of the pages tree open at first
 
@@ -60,8 +70,19 @@ def _line_text(session, finding, cache=None):
     return lines[finding.line - 1] if finding.line <= len(lines) else ""
 
 
+def tone_of(row):
+    """A row's tone (see TONES): its severity while open, else fixed or ignored."""
+    return row.finding.severity.value if row.is_open else row.state
+
+
+def worst(tones):
+    """The first of some tones in TONES order ("" when there are none)."""
+    present = set(tones)
+    return next((tone for tone in TONES if tone in present), "")
+
+
 def finding_item(state, row, cache=None):
-    """What a card or a note shows about an open (or ignored) finding."""
+    """What a card or a note shows about a finding (open, fixed or ignored)."""
     session = state.session
     finding = row.finding
     text = _line_text(session, finding, cache)
@@ -72,6 +93,10 @@ def finding_item(state, row, cache=None):
         "key": _key(row),
         "finding": finding,
         "severity": finding.severity.value,
+        "tone": tone_of(row),
+        "label": row.label,
+        "is_fixed": row.state == FIXED,
+        "is_ignored": row.state == IGNORED,
         "title": session.check_titles().get(finding.check, finding.check),
         "where": "whole file" if finding.line is None else f"line {finding.line}",
         "line": marked_line(text, problem_span(text, finding))
@@ -267,7 +292,7 @@ def review_card(request):
 # Pages
 
 
-def _tree(pages, counts, errors, current):
+def _tree(pages, counts, tones, current):
     """The pages as nested folders: {"name", "folders", "files", "total"}."""
     root = {"name": "", "folders": {}, "files": [], "total": 0}
     for path in pages:
@@ -282,7 +307,7 @@ def _tree(pages, counts, errors, current):
                 "path": path,
                 "name": parts[-1].removesuffix(".md"),
                 "count": counts.get(path, 0),
-                "error": path in errors,
+                "tone": tones.get(path, ""),
                 "current": path == current,
             }
         )
@@ -306,17 +331,19 @@ def _tree(pages, counts, errors, current):
 
 def _reader_context(state, params):
     session = state.session
-    show_info = params.get("info") == "1"
+    filters = filters_from(params, state)
+    rows = session.rows()
+    wanted = {OPEN: True, FIXED: filters.show_fixed, IGNORED: filters.show_ignored}
     notes = [
         row
-        for row in session.rows()
-        if row.is_open and (show_info or row.finding.severity != Severity.INFO)
+        for row in rows
+        if wanted[row.state] and row.finding.severity in filters.severities
     ]
-    counts, errors = {}, set()
+    counts, tones = {}, {}
     for row in notes:
-        counts[row.finding.path] = counts.get(row.finding.path, 0) + 1
-        if row.finding.severity == Severity.ERROR:
-            errors.add(row.finding.path)
+        path = row.finding.path
+        counts[path] = counts.get(path, 0) + 1
+        tones[path] = worst([tones.get(path, ""), tone_of(row)])
     pages = course_pages(session.course_dir)
     page = params.get("page") or max(pages, key=lambda p: counts.get(p, 0), default="")
     mine = sorted(
@@ -326,13 +353,27 @@ def _reader_context(state, params):
     cache = {}
     items = [finding_item(state, row, cache) for row in mine]
     blocks = page_blocks(session.course_dir, page) if page else None
+    open_rows = [row for row in rows if row.is_open]
     context = {
         "page": page,
         "page_name": Path(page).name.removesuffix(".md") if page else "",
         "folder": Path(page).parent.as_posix() if page else "",
-        "show_info": show_info,
+        "filters": filters,
+        "query": filter_query(filters),
+        "chips": [
+            {
+                "value": severity.value,
+                "name": SEVERITY_NAMES[severity],
+                "count": sum(1 for r in open_rows if r.finding.severity == severity),
+                "checked": severity in filters.severities,
+            }
+            for severity in Severity
+        ],
+        "fixed_count": sum(1 for row in rows if row.state == FIXED),
+        "ignored_count": sum(1 for row in rows if row.state == IGNORED),
         "line": params.get("line", ""),
-        "tree": _tree(pages, counts, errors, page),
+        "site_url": published_page_url(session.course_dir, page) if page else None,
+        "tree": _tree(pages, counts, tones, page),
         "notes": items,
         "missing": page and blocks is None and page.lower().endswith(".md"),
     }
@@ -341,19 +382,15 @@ def _reader_context(state, params):
         return context
     placed = set()
     rows = []
-    for block in blocks:
+    for block, html in zip(blocks, render_page(blocks), strict=True):
         here = [item for item in items if block.holds(item["finding"].line)]
         placed.update(item["key"] for item in here)
         rows.append(
             {
                 "block": block,
-                "html": render_markdown(block.text),
+                "html": html,
                 "notes": here,
-                "tone": "error"
-                if any(i["severity"] == "error" for i in here)
-                else "noted"
-                if here
-                else "",
+                "tone": worst(item["tone"] for item in here),
             }
         )
     context["rows"] = rows

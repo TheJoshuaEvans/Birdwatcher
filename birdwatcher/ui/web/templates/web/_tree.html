@@ -5,5 +5,5 @@
 </details>
 {% endfor %}
 {% for file in node.files %}
-<a href="/pages/?page={{ file.path|urlencode }}" data-page="{{ file.path }}" class="{% if file.current %}active{% endif %}" title="{{ file.path }}"><span class="clip">{{ file.name }}</span>{% if file.count %}<span class="n{% if file.error %} err{% endif %}">{{ file.count }}</span>{% endif %}</a>
+<a href="/pages/?page={{ file.path|urlencode }}&{{ query }}" data-page="{{ file.path }}" class="{% if file.current %}active{% endif %}" title="{{ file.path }}"><span class="clip">{{ file.name }}</span>{% if file.count %}<span class="n tone-{{ file.tone }}">{{ file.count }}</span>{% endif %}</a>
 {% endfor %}

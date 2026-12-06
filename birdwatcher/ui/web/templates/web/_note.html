@@ -1,14 +1,22 @@
-<div class="note" data-line="{{ item.finding.line|default:'' }}">
-  <div class="note-head"><span class="badge {{ item.severity }}">{{ item.severity }}</span><b>{{ item.title }}</b><span class="muted small push">{{ item.where }}</span></div>
+<div class="note tone-{{ item.tone }}" data-line="{{ item.finding.line|default:'' }}" data-tone="{{ item.tone }}">
+  <div class="note-head"><span class="badge {{ item.tone }}">{{ item.label }}</span><b>{{ item.title }}</b><span class="muted small push">{{ item.where }}</span></div>
   <div>{{ item.finding.message }}</div>
   {% if item.fixed %}<div class="line"><span class="sign">−</span>{{ item.fixed.0 }}<br><span class="sign">+</span>{{ item.fixed.1 }}</div>
   {% elif item.line %}<div class="line">{{ item.line }}</div>{% endif %}
+  {% if item.is_ignored %}<div class="muted small">Ignored: {{ item.row.ignore.reason|default:"no reason given" }}</div>{% endif %}
   {% if item.verdict %}<div class="verdict small"><span class="badge ai">AI</span> <b>{% if item.keep %}keep{% else %}typo: '{{ item.verdict.correction }}'{% endif %}</b> {{ item.verdict.reason }}</div>{% endif %}
   <div class="note-acts">
-    {% if item.can_fix %}<button type="button" class="primary small" data-act="fix" hx-post="{% url 'act-fix' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Fix</button>{% endif %}
-    {% if item.can_add_word %}<button type="button" class="small" hx-post="{% url 'act-add-word' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Add word</button>{% endif %}
-    {% if item.can_ask %}<button type="button" class="small" hx-post="{% url 'act-ask' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Ask AI</button>{% endif %}
-    <button type="button" class="small" hx-post="{% url 'act-ignore' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Ignore</button>
+    {% if item.is_fixed %}
+      <button type="button" class="small" data-act="undo" hx-post="{% url 'act-undo' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Undo</button>
+      <button type="button" class="small quiet" data-act="clear" hx-post="{% url 'act-clear' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none" title="Forget the fix; the file keeps it">Clear</button>
+    {% elif item.is_ignored %}
+      <button type="button" class="small" data-act="unignore" hx-post="{% url 'act-unignore' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Stop ignoring</button>
+    {% else %}
+      {% if item.can_fix %}<button type="button" class="primary small" data-act="fix" hx-post="{% url 'act-fix' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Fix</button>{% endif %}
+      {% if item.can_add_word %}<button type="button" class="small" hx-post="{% url 'act-add-word' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Add word</button>{% endif %}
+      {% if item.can_ask %}<button type="button" class="small" hx-post="{% url 'act-ask' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Ask AI</button>{% endif %}
+      <button type="button" class="small" hx-post="{% url 'act-ignore' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Ignore</button>
+    {% endif %}
     <button type="button" class="small quiet" hx-post="{% url 'act-open' %}" hx-vals='{"f": "{{ item.key }}"}' hx-swap="none">Open</button>
   </div>
 </div>

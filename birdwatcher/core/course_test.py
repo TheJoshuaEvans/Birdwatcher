@@ -10,9 +10,11 @@ import pytest
 
 from birdwatcher.core.check import Check
 from birdwatcher.core.course import (
+    REPO_MARKER,
     check_course,
     course_problem,
     github_repo,
+    published_page_url,
     published_site_url,
     site_folder,
 )
@@ -120,6 +122,36 @@ def test_github_repo_is_none_without_an_origin(tmp_path):
 
 def test_published_site_url():
     assert published_site_url("lcc-cit/CS212-CourseMaterials") == SITE
+
+
+def published_course(tmp_path):
+    """A course with a docs/ site whose copy names its GitHub repository."""
+    course = make_course(tmp_path / "course")
+    (course / REPO_MARKER).write_text(
+        "lcc-cit/CS212-CourseMaterials\n", encoding="utf-8"
+    )
+    return course
+
+
+@pytest.mark.parametrize(
+    ("page", "address"),
+    [
+        ("docs/Page.md", "Page.html"),  # Jekyll publishes Markdown as HTML
+        ("docs/Labs/Lab 01/Lab01.md", "Labs/Lab%2001/Lab01.html"),
+        ("docs/Labs/index.md", "Labs/"),  # a folder's own page is the folder
+        ("docs/Labs/README.md", "Labs/"),
+        ("docs/index.md", ""),
+        ("docs/notes.html", "notes.html"),
+    ],
+)
+def test_a_pages_published_address(tmp_path, page, address):
+    course = published_course(tmp_path)
+    assert published_page_url(course, page) == SITE + address
+    assert published_page_url(course, page, "setup") == f"{SITE}{address}#setup"
+
+
+def test_a_page_has_no_published_address_without_a_github_repository(tmp_path):
+    assert published_page_url(make_course(tmp_path), "docs/Page.md") is None
 
 
 def recording_check(seen):

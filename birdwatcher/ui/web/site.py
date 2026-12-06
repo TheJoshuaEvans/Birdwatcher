@@ -57,6 +57,9 @@ def configure():
         DATABASES={},
         STATIC_URL="/static/",
         WHITENOISE_USE_FINDERS=True,  # serve the package's static files as they are
+        # Browsers ask again every time: the files keep their names across
+        # versions, and from this computer asking costs nothing.
+        WHITENOISE_MAX_AGE=0,
         CSRF_COOKIE_SAMESITE="Strict",
         X_FRAME_OPTIONS="DENY",
         USE_TZ=True,
