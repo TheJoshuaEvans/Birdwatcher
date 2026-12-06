@@ -551,6 +551,9 @@ function restoreFolds() {
   });
 }
 document.addEventListener("DOMContentLoaded", restoreFolds);
+// Right after the swap, before the browser paints: on settle alone (20 ms
+// later) the tree shows a frame or two with the server's folding.
+document.addEventListener("htmx:afterSwap", restoreFolds);
 document.addEventListener("htmx:afterSettle", restoreFolds);
 
 // Files: the tree's right edge drags to change its width (180 px up to all
