@@ -15,7 +15,9 @@ from birdwatcher.core.course import (
     check_course,
     course_fingerprint,
     course_problem,
+    courses_in,
     github_repo,
+    is_repository,
     published_page_url,
     published_site_url,
     site_folder,
@@ -67,6 +69,54 @@ def test_a_course_published_from_its_top_folder_can_be_used(tmp_path):
     (tmp_path / "Labs").mkdir()
     (tmp_path / "Labs" / "Lab01.md").write_text("# Lab 1\n", encoding="utf-8")
     assert course_problem(tmp_path) is None
+
+
+# Courses and folders of courses
+
+
+def repository(folder, how="git folder", page=True):
+    """A course-like folder: the top of a repository (how) with a page."""
+    folder.mkdir(parents=True)
+    if how == "git folder":
+        (folder / ".git").mkdir()
+    elif how == "git file":  # a submodule's checkout
+        (folder / ".git").write_text("gitdir: ../.git/modules/x\n", encoding="utf-8")
+    elif how == "marker":  # the demo's copy
+        (folder / REPO_MARKER).write_text(
+            "lcc-cit/CS212-CourseMaterials\n", encoding="utf-8"
+        )
+    if page:
+        (folder / "Page.md").write_text("# Page\n", encoding="utf-8")
+    return folder
+
+
+@pytest.mark.parametrize("how", ["git folder", "git file", "marker"])
+def test_the_top_of_a_repository_is_one(tmp_path, how):
+    assert is_repository(repository(tmp_path / "course", how))
+
+
+def test_a_plain_folder_is_no_repository(tmp_path):
+    assert not is_repository(tmp_path)
+
+
+def test_a_folder_of_courses_names_the_courses_in_it(tmp_path):
+    second = repository(tmp_path / "CS212", "git file")
+    first = repository(tmp_path / "CIS195")
+    repository(tmp_path / "Empty", page=False)  # a repository, but no pages
+    (tmp_path / "notes").mkdir()  # not a repository
+    assert courses_in(tmp_path) == [first, second]
+
+
+def test_a_repository_is_no_folder_of_courses(tmp_path):
+    course = repository(tmp_path / "LCC-CS212")
+    repository(course / "course-materials", "git file")  # its submodule
+    assert courses_in(course) == []
+
+
+def test_a_folder_of_courses_is_not_a_course_itself(tmp_path):
+    repository(tmp_path / "CS212")
+    problem = course_problem(tmp_path)
+    assert problem and "courses" in problem
 
 
 def test_the_site_folder_is_docs_when_there_is_one(tmp_path):

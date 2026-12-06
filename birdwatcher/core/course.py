@@ -50,8 +50,9 @@ def course_problem(path):
         path (Path | str): The folder to check. "~" is not expanded.
 
     Returns:
-        str | None: A sentence explaining the problem (no folder there, or
-            no Markdown pages in its site folder, see site_folder), or None
+        str | None: A sentence explaining the problem (no folder there, a
+            folder of courses rather than a course (see courses_in), or no
+            Markdown pages in its site folder, see site_folder), or None
             when the folder can be used.
     """
     path = Path(path)
@@ -59,12 +60,63 @@ def course_problem(path):
         return f"There is no folder at {path}."
     if not path.is_dir():
         return f"{path} is a file, not a folder."
+    found = courses_in(path)
+    if found:
+        return (
+            f"{path} holds {len(found)} course{'s' if len(found) != 1 else ''} "
+            "rather than being one: choose it on the setup page to add each."
+        )
     if next(site_folder(path).rglob("*.md"), None) is None:
         return (
             f"{path} has no Markdown pages (in {DOCS_FOLDER}/ or anywhere else), "
             "so it does not look like a course repository."
         )
     return None
+
+
+def is_repository(folder):
+    """
+    Whether a folder is the top of a repository, as every course is: it has
+    a .git folder (a clone), a .git file (a submodule's or worktree's
+    checkout), or REPO_MARKER (a copy without git, such as the demo).
+
+    Args:
+        folder (Path): The folder.
+
+    Returns:
+        bool: True for the top of a repository.
+    """
+    folder = Path(folder)
+    return (folder / ".git").exists() or (folder / REPO_MARKER).is_file()
+
+
+def courses_in(folder):
+    """
+    The courses a folder holds, when it is not a course itself: its direct
+    subfolders that are the top of a repository (is_repository) with
+    Markdown pages in their site folder. A repository's own subfolders never
+    count (its submodules are part of it).
+
+    Args:
+        folder (Path): The folder.
+
+    Returns:
+        list[Path]: The courses, by name; empty for a repository, or a
+            folder holding none.
+    """
+    folder = Path(folder)
+    if not folder.is_dir() or is_repository(folder):
+        return []
+    return sorted(
+        (
+            child
+            for child in folder.iterdir()
+            if child.is_dir()
+            and is_repository(child)
+            and next(site_folder(child).rglob("*.md"), None) is not None
+        ),
+        key=lambda child: child.name.lower(),
+    )
 
 
 def github_repo(course_dir):

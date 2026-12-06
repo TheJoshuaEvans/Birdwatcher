@@ -209,6 +209,23 @@ def test_choosing_the_same_course_keeps_its_findings_and_another_replaces_them(
 # The demo
 
 
+def test_choosing_a_folder_of_courses_adds_each_and_opens_the_first(tmp_path):
+    shelf = tmp_path / "courses"
+    second = make_course(shelf / "CS212")
+    first = make_course(shelf / "CIS195")
+    for course in (first, second):
+        (course / ".git").mkdir()
+    earlier = make_course(tmp_path / "earlier")
+    state, _ = make_state(tmp_path)
+    state.choose(Choice(earlier))
+    assert state.choose(Choice(shelf)) is None
+    saved = load_config(state.config_path)
+    assert saved.course_dir == first
+    assert saved.recent == (first, second, earlier)
+    assert state.session.course_dir == first
+    settled(state)
+
+
 def test_a_course_can_be_taken_off_the_list_but_not_the_open_one(tmp_path):
     first = make_course(tmp_path / "first")
     second = make_course(tmp_path / "second")

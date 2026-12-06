@@ -35,7 +35,7 @@ from birdwatcher.core.config import (
     with_course,
     without_course,
 )
-from birdwatcher.core.course import check_course, course_problem
+from birdwatcher.core.course import check_course, course_problem, courses_in
 from birdwatcher.core.demo import DemoError
 from birdwatcher.core.fix_log import FIX_LOG_FILE
 from birdwatcher.core.ignores import IGNORE_FILE
@@ -254,7 +254,9 @@ class AppState:
 
     def choose(self, choice):
         """
-        Save the setup page's settings with a course folder and open it.
+        Save the setup page's settings with a course folder and open it. A
+        folder of courses (core.course.courses_in) adds each of its courses
+        to the course list, right after the first, which is opened.
 
         Args:
             choice (Choice): The settings.
@@ -266,6 +268,10 @@ class AppState:
         if choice.course_dir is None:
             return EMPTY_PATH
         course_dir = _clean(choice.course_dir)
+        shelf, others = course_dir, []
+        found = courses_in(course_dir)
+        if found:  # a folder of courses: open the first, list the others
+            course_dir, others = found[0], found[1:]
         problem = course_problem(course_dir)
         if problem:
             return problem
@@ -279,8 +285,15 @@ class AppState:
                 ai_model=choice.ai_model,
                 ai_url=choice.ai_url,
             )
-            self.config = with_course(chosen, course_dir)
+            self.config = _listing(with_course(chosen, course_dir), others)
             save_config(self.config_path, self.config)
+            if found:
+                _log.info(
+                    "%d courses found in %s and added",
+                    len(found),
+                    shelf,
+                    extra=activity(SETTINGS),
+                )
             _log.info(
                 "settings saved: course %s, editor %s, theme %s, AI %s / %s%s",
                 course_dir,
@@ -705,3 +718,11 @@ def _clean(course_dir):
 
 def _same(first, second):
     return Path(first).resolve() == Path(second).resolve()
+
+
+def _listing(config, folders):
+    """The settings with folders added to the course list right after the
+    open course, each folder once."""
+    listed = list(config.recent)
+    added = [f for f in folders if not any(_same(f, p) for p in listed)]
+    return replace(config, recent=(listed[0], *added, *listed[1:]))
