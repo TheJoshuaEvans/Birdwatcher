@@ -7,6 +7,7 @@ Shared by the checks that read pages.
 Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 """
 
+import hashlib
 import re
 
 FRONT_MATTER = re.compile(r"\A---[ \t]*\n(.*?)\n?---[ \t]*(?:\n|\Z)", re.DOTALL)
@@ -15,6 +16,10 @@ FENCE_OPEN = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 FRONT_KEY = re.compile(r"^([A-Za-z_][\w-]*)[ \t]*:[ \t]*(.*?)[ \t]*$")
 
 JEKYLL_SKIPS = frozenset({"node_modules", "vendor"})  # folders Jekyll leaves out
+# page_links' answers kept, by (text digest, html): far more than every page
+# of every course, while edited pages' old answers cannot pile up forever.
+LINKS_KEPT = 20_000
+_links_kept = {}
 # Endings of the folder a saved web page's assets go in: a browser's
 # "Page_files", Microsoft Office's "Page.fld"
 SAVED_PAGE_FOLDERS = ("_files", ".fld")
@@ -169,6 +174,19 @@ def page_links(text, html=False):
             target as written, without the angle brackets or spaces around it
             (browsers drop those too).
     """
+    # Three checks ask about every page on every check: a text's answer is kept.
+    key = (hashlib.blake2b(text.encode(), digest_size=16).digest(), html)
+    links = _links_kept.get(key)
+    if links is None:
+        links = tuple(_page_links(text, html))
+        if len(_links_kept) >= LINKS_KEPT:
+            _links_kept.clear()  # edited pages' old answers: start afresh
+        _links_kept[key] = links
+    return list(links)
+
+
+def _page_links(text, html):
+    """page_links, worked out."""
     if html:
         # Blank the blocks out character by character so line numbers stay true.
         text = STYLE_OR_SCRIPT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)

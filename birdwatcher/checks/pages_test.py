@@ -192,6 +192,28 @@ def test_page_links_leaves_out_what_is_not_a_link(text, expected):
     assert page_links(text) == expected
 
 
+# The link checks ask about every page on every check: each answer must follow
+# the text asked about, whatever was asked before.
+
+
+def test_page_links_follows_a_changed_text():
+    assert page_links("[a](one.md)\n") == [(1, "one.md")]
+    assert page_links("[a](two.md)\n") == [(1, "two.md")]
+
+
+def test_page_links_reads_the_same_text_as_html_or_markdown_apart():
+    text = '[a](one.md) <a href="two.html">b</a>\n'
+    assert page_links(text) == [(1, "one.md"), (1, "two.html")]
+    assert page_links(text, html=True) == [(1, "two.html")]
+    assert page_links(text) == [(1, "one.md"), (1, "two.html")]
+
+
+def test_page_links_answers_can_be_changed_by_the_caller():
+    links = page_links("[a](one.md)\n")
+    links.append((9, "mine"))
+    assert page_links("[a](one.md)\n") == [(1, "one.md")]
+
+
 @pytest.mark.parametrize(
     ("line", "html"),
     [
