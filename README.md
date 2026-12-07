@@ -4,9 +4,30 @@ Watches Brian Bird's course materials at Lane Community College (CS 212, AI Prog
 
 Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 
+## Quick start
+
+1. Install [uv](https://docs.astral.sh/uv/) if you don't have it (it brings its own Python):
+   - Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+   - macOS or Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+2. Run Birdwatcher (the first run takes a minute to download it):
+
+   ```powershell
+   uvx --from git+https://github.com/TheJoshuaEvans/Birdwatcher@v1.0.0 birdwatcher
+   ```
+
+3. It opens in your browser. Press **Try the demo**: it downloads the CS 212 course materials (about 34 MB) and checks them.
+4. Things to try:
+   - **Home** shows what was found. Press **Open in Files** to see the course's pages with notes beside the lines that need a look.
+   - Step from note to note with the arrow buttons at the bottom right (or `n` and `p`).
+   - Press **Fix** on a spelling note, then **Undo**. Press **Ignore** on another.
+   - Use the chips in the top bar, and **More filters**, to show or hide kinds of findings.
+5. Press **Ctrl+C** in the terminal to stop it.
+
+Nothing needs an account or a key; only **Ask AI** does (see [AI model](#ai-model)). The demo is a copy, so fixes there change nothing real.
+
 ## What it does
 
-Birdwatcher runs static checks over a local clone of one of Brian Bird's course repositories, such as [lcc-cit/CS212-CourseMaterials](https://github.com/lcc-cit/CS212-CourseMaterials), and shows what it finds in a web app in your browser: one finding at a time to fix or set aside, or the course's pages as readers see them, with notes beside the lines that need a look. Open the exact file and line in your editor, apply a suggested fix, and Birdwatcher checks again to confirm it.
+Birdwatcher runs static checks over a local clone of one of Brian Bird's course repositories, such as [lcc-cit/CS212-CourseMaterials](https://github.com/lcc-cit/CS212-CourseMaterials), and shows what it finds in a web app in your browser: the course's files as readers see them, with notes beside the lines that need a look, and every course on your list at a glance. Step through the notes one at a time, apply a suggested fix or set a finding aside, or open the exact file and line in your editor; Birdwatcher checks again to confirm the change.
 
 A course's site is published by GitHub Pages either from its `docs/` folder (CS 212, CIS 195, CS 112) or from the repository's top folder (CS 133JS, CS 233JS, CS 246, CS 297); Birdwatcher checks `docs/` when there is one, and the whole repository otherwise, leaving out what Jekyll leaves out (`node_modules/`, `vendor/`, folders starting with `_` or `.`) and saved copies of other sites' pages (a page saved with its `Page_files/` or `Page.fld/` folder).
 
@@ -55,9 +76,9 @@ Every course on the list at a glance. The open course comes first: its errors, w
 
 ### Files
 
-The course as its readers see it. Pick a file from the tree on the left (the box above it finds a file by name; each shows how many findings it has). The tree holds the site's Markdown pages, by name, and every other file with findings (code, HTML, styles, notebooks), by its full name in a quieter colour; a folder's name opens the folder (its triangle folds it), with its findings about itself (a renumbering leftover, say), which also show as a count on its line. A page is shown as the published site shows it: headings, tables of contents for a `[TOC]` line, footnotes linked both ways, and Mermaid diagrams. Every block with a finding is coloured by its worst one, with its notes in the margin beside it: each note has the buttons for what can be done with it (**Fix**, **Undo**, **Clear**, **Ignore**, **Stop ignoring**, **Add word**, **Ask AI**, **Open**). Other text files are shown as source, line by line with their numbers, with their notes beside them the same way; a notebook, a picture or a file too long to read in the page shows its notes only. **Open in editor** (`e`) opens the file at its top (a folder in your file browser).
+The course as its readers see it. Pick a file from the tree on the left (the box above it finds a file by name; each shows how many findings it has). The tree holds the site's Markdown pages, by name, and every other file with findings (code, HTML, styles, notebooks), by its full name in a quieter colour; a folder's name opens the folder (its triangle folds it), with its findings about itself (a renumbering leftover, say), which also show as a count on its line. A page is shown as the published site shows it: headings, tables of contents for a `[TOC]` line, footnotes linked both ways, and Mermaid diagrams. Every block with a finding is coloured by its worst one, with its notes in the margin beside it: each note has the buttons for what can be done with it (**Fix**, **Undo**, **Clear**, **Ignore**, **Stop ignoring**, **Add word**, **Ask AI**, **Open**). Other text files are shown as source, every line with its number, with their notes beside them the same way; a notebook, a picture or a file too long to read in the page shows its notes only. Notes about a whole file sit above it, across the page. A page's links to the course's other pages open them here, at the section they name; links to its other files open the files, and links to other sites are marked as such. **Open in editor ↗** (`e`) opens the file at its top (a folder in your file browser). Drag the tree's edge to make it wider or narrower (a double-click restores it). The other courses on your list are in the tree too, below the open one, checked in the background; a page of another course opens that course.
 
-The **chips** above the page show or hide errors, warnings and info (each with how many; Birdwatcher remembers the choice, and starts with errors and warnings) and fixed and ignored findings. A minimap beside the page marks where its notes are (click it to jump there), and the arrow buttons, or `n` and `p`, step from note to note, outlining the one you are on (clicking a note makes it that one); past the last note they go on to the next file with notes, in the tree's order and as the chips filter them, and before the first to the previous one's last note, stopping at the ends of the course. Together they work through every finding in the course, one at a time. **View on site** (`w`) opens the page on the published site. When the page has spelling errors the AI has not judged yet, **Ask AI about N spelling errors** asks about them all at once, after showing what it would take.
+The **chips** in the top bar show or hide errors, warnings and info (each with how many; Birdwatcher remembers the choice, and starts with errors and warnings) and fixed and ignored findings, in every file. **More filters** opens a row with a chip per check, counting its findings at the severities shown, to show or hide each check's findings, with **Select all** and **Deselect all**; the pill says how many checks are hidden, and Birdwatcher remembers them too. A minimap beside the page marks where its notes are and is the page's scrollbar (click or drag it), and the arrow buttons, or `n` and `p`, step from note to note, outlining the one you are on (clicking a note makes it that one); past the last note they go on to the next file with notes, in the tree's order and as the chips filter them, and before the first to the previous one's last note, stopping at the ends of the course. Together they work through every finding in the course, one at a time. **View on site** (`w`) opens the page on the published site. When the page has spelling errors the AI has not judged yet, **Ask AI about N spelling errors** asks about them all at once, after showing what it would take.
 
 ### Fixing
 
@@ -180,12 +201,12 @@ Everything Birdwatcher keeps is in its own folders, never in a course (except th
 
 | What | Where |
 |---|---|
-| Settings: the course folder, recent courses, editor, theme, shown severities, AI provider and model | `config.json` in your user config folder (on Windows, `%LOCALAPPDATA%\birdwatcher`) |
+| Settings: the course folder, the courses on the list, editor, theme, shown severities, hidden checks, AI provider and model | `config.json` in your user config folder (on Windows, `%LOCALAPPDATA%\birdwatcher`) |
 | API keys saved with **Save key**, one per provider | The system keyring, under the service name `birdwatcher` |
 | Fixed findings, per course folder | `fixes.json`, next to the settings |
 | Ignored findings and their reasons, per course folder | `ignored.json`, next to the settings |
 | Ignored files and folders and their reasons, per course folder | `ignored-paths.json`, next to the settings |
-| Answers from web sites, for a day | `links.json`, next to the settings |
+| Answers from web sites, for a day (failures for an hour) | `links.json`, next to the settings |
 | The AI's spelling verdicts, per course folder | `spelling-verdicts.json`, next to the settings |
 | The activity log (see below) | `birdwatcher.log`, next to the settings, with up to two older copies (`.1`, `.2`) |
 | The MCP server's activity log | `birdwatcher-mcp.log`, next to the settings, likewise |
@@ -215,13 +236,13 @@ Checks produce findings as plain data: the check, the severity, the file and lin
 - [x] **Incomplete front matter:** published pages missing a `title`, `description` or `author` (README files are skipped; the site doesn't publish them). Only for a site set up for Jekyll pages (with a `_config.yml`).
 - [x] **Dead links:** links and images, in Markdown and HTML pages, that lead to nothing on the published site: missing pages and files (with a "did you mean" when a file has a close name), paths outside the published site, and paths whose letter case only works on Windows and macOS, because the site's server tells `Images/` and `images/` apart (fixable: the path is spelled as the file is).
 - [x] **Spelling:** words in the pages (prose and code) and the course's code files (`.py`, `.js`, `.css`) that are not in the dictionary, leaving out minified code (`.min.js`, or any line over 1,000 characters) and whatever the course's `cspell.json` lists in `ignorePaths` (such as a library the course ships), with identifiers split into their words as VS Code's Code Spell Checker does (`maxLength` and `max_length` are checked as "max" and "length"); links, HTML, file names and words with letters outside English are left out. A word with one obvious correction (a known typo, or the only word one letter away) is a warning, with a fix that corrects that one spot, in prose or in code (inside a name only the misspelled part changes, in its own case: `myFunciton` becomes `myFunction`; renaming one use of a name can break code that uses it elsewhere, so check the rest). When the same misspelling is in a file more than once, each note says where else, with **Fix all** to fix every one in the file at once; a word with none or several is an error; a British spelling is info, fixable to the American one. Code and software words (Python, JavaScript, HTML, CSS, data science, companies' names) are built in, from the MIT-licensed dictionaries Code Spell Checker itself uses, plus two lists of Birdwatcher's own: rare words and jargon, and the names (people, places, products, sites) the courses use (see `birdwatcher/checks/words/`). A list entry may be a compound, a CamelCase word or words joined by hyphens (`FileZilla`, `Berners-Lee`), which quiets its parts only where they appear together: "Zilla" on its own is still checked. A course's own words (people's names, its terms and variable names) live in its `cspell.json`, the file Code Spell Checker reads too; **Add to dictionary** adds a word to it.
-- [x] **Dead links to other sites:** asked about over the network, in the background with its progress in the top bar (**Stop** stops it). Errors: pages that are gone (404, 410), server errors (5xx), and addresses nothing answers. Info: sites that turn automated checks away (401, 403, 429, other 4xx; open them in a browser to be sure), and pages that moved permanently to a different address (fixable: the link gets the new address; moves that only add `https`, `www.` or a trailing `/` are skipped). Addresses in the course's `.lycheeignore` or `lychee.toml` `exclude` list are skipped, as are `localhost` addresses. Birdwatcher asks each server about at most two pages at a time, identifies itself as a link checker, and keeps answers for a day in `links.json` next to its settings (server errors and failures are asked again on the next run).
+- [x] **Dead links to other sites:** asked about over the network, in the background with its progress in the top bar (**Stop** stops it). Errors: pages that are gone (404, 410), server errors (5xx), and addresses nothing answers. Info: sites that turn automated checks away (401, 403, 429, other 4xx; open them in a browser to be sure), and pages that moved permanently to a different address (fixable: the link gets the new address; moves that only add `https`, `www.` or a trailing `/` are skipped). Addresses in the course's `.lycheeignore` or `lychee.toml` `exclude` list are skipped, as are `localhost` addresses. Birdwatcher asks each server about at most two pages at a time, identifies itself as a link checker, and keeps answers for a day in `links.json` next to its settings; server errors and addresses nothing answered are kept for an hour, so checking again after a fix never waits on a dead site (**Ask sites afresh** asks every one again).
 - [x] **Python style:** [Ruff](https://docs.astral.sh/ruff/) over the `.py` files and Jupyter notebooks in the published site, with the course's own rules (`GradingAssistant/ruff.toml`, the ones the labs are graded on; otherwise a `ruff.toml` at the repository root, or whatever settings Ruff finds near the files). Unused imports, undefined names and syntax errors are warnings; the rest is style (info). Notebook findings name the cell. Fixable when Ruff's own fix is safe and changes one line of a `.py` file (on CS 212 today: stray whitespace). Ruff comes with Birdwatcher, and leaves no cache in the course folder.
 
 ### Ideas for later
 
 - Simulated students who work through the labs using only the published materials, and leave notes where they get stuck (missing setup steps, unclear wording, links that lead nowhere), shown in Files beside the lines they are about.
-- A view of all your courses at once (which ones need attention), and a word list for each course.
+- A word list for each course.
 - Python code blocks that don't parse, ignoring `>>>` prompts and deliberate placeholders such as `???`.
 - Lab self-numbering: page titles and main headings that name a different lab than their folder.
 - Lab completeness: every lab has its instructions, code review form and rubric, and none of them only as a draft.
