@@ -4,6 +4,8 @@ Watches Brian Bird's course materials at Lane Community College (CS 212, AI Prog
 
 Joshua Evans, 2026-11-10 (written with Claude Opus 5.5)
 
+![Birdwatcher's Home page: the open course's errors, warnings and info as a coloured bar, the pages with the most to fix, and cards for the other courses](docs/home.png)
+
 ## Quick start
 
 1. Install [uv](https://docs.astral.sh/uv/) if you don't have it (it brings its own Python):
